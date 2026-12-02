@@ -7,6 +7,8 @@ import "@fontsource-variable/jetbrains-mono";
 import { LearningAccountProvider } from "@/components/learning-account-provider";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { SiteHeader } from "@/components/site-header";
+import { SiteUpdateDialog } from "@/components/site-update-dialog";
+import { currentSiteUpdate } from "@/content/site-update";
 import { readAuthConfiguration } from "@/lib/auth-config";
 import { getSiteUrl } from "@/lib/site-url";
 
@@ -103,6 +105,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </div>
         </footer>
+        <SiteUpdateDialog update={currentSiteUpdate} />
       </body>
     </html>
   );
