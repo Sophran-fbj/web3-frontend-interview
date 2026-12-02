@@ -1,0 +1,95 @@
+---
+id: op-stack-native-withdrawal
+slug: op-stack-native-withdrawal
+title: OP Mainnet 原生桥提款，前端怎样判断下一步能做什么？
+summary: 用提款消息和 L1 证明追踪原生桥提款，处理证明失效及目标消息执行失败。
+status: review
+difficulty: advanced
+category: business-scenario
+questionType: system-design
+ecosystems: [evm]
+tags: [optimism, op-stack, bridge, withdrawal, fault-proofs]
+stacks:
+  op-stack: Stage One Fault Proofs / OptimismPortal
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 OP Mainnet 原生桥提款的证明、最终执行及到账对账场景。
+references:
+  - title: OP Stack Stage One Fault Proofs 的 OptimismPortal 规范
+    url: https://specs.optimism.io/fault-proof/stage-one/optimism-portal.html
+  - title: OP Stack 提款流程与提款消息
+    url: https://specs.optimism.io/protocol/withdrawals.html
+  - title: OP Stack 标准桥接口与事件
+    url: https://specs.optimism.io/protocol/bridges.html
+  - title: OP Stack 跨域消息合约
+    url: https://specs.optimism.io/protocol/messengers.html
+---
+
+## 题目
+
+用户从 OP Mainnet 通过标准桥提取 ETH 到 Ethereum。L2 交易已经确认，几天后用户刷新页面。前端如何恢复提款记录，并判断下一步是提交证明、继续等待、在 L1 最终执行，还是排查资金没有到账？题目以使用 Stage One Fault Proofs 的部署为例。
+
+## 考察目标
+
+- 能区分 L2 发起、L1 证明和 L1 最终执行。
+- 用提款消息、证明提交者和链上状态恢复流程。
+- 看懂争议游戏失效、最终执行失败和桥消息失败的区别。
+
+## 30 秒回答
+
+先拿 L2 回执中的提款消息，用两端链和 `withdrawalHash` 标识记录。等待能覆盖该提款的争议游戏，在 L1 提交证明，再根据当前证明成熟时间、游戏状态及 Portal 检查结果决定是否可最终执行。执行后核对 `WithdrawalFinalized` 的成功标志，并用标准桥事件和跨域消息结果核实 ETH 是否到账。浏览器重开时从链上恢复进度，倒计时只作参考。
+
+## 深入回答
+
+### 一条提款要跟踪哪些标识
+
+L2 发起交易在 `L2ToL1MessagePasser` 留下提款消息，可从正确合约发出的日志恢复消息与 `withdrawalHash`。用源链、目标链、提款哈希作主键，分别记录 L2 发起、L1 提交证明和 L1 最终执行的交易哈希。一笔 L2 交易可能携带多条消息，因此按日志逐条跟踪。对已经获得回执的操作继续追踪原链，钱包切换链或账户只改变接下来能否签名。
+
+### 可执行时间取决于所用证明
+
+在目标 L1 找到符合部署条件且包含该提款的游戏，构建并提交证明。证明允许对进行中的合格游戏提交，最终执行要求对应游戏的声明有效，并满足证明成熟与争议游戏最终性的等待条件。证明按提交者记录，其他提交者的有效证明也可能可用于最终执行，是否使用外部证明需按 Portal 版本和调用方式处理。游戏被列入黑名单或挑战方胜出后，需重新检查能否改用有效游戏证明。用当前合约参数和状态估算并在发送前复核，避免把从 L2 发起开始的固定天数写成到账承诺。
+
+### 最终执行与实际到账分别核对
+
+L1 回执成功时，检查目标 Portal 的 `WithdrawalFinalized` 中是否为相同提款哈希，以及事件的 `success`。标准桥使用跨域消息，Portal 调用成功仍需检查对应的中继结果与标准桥的 `ETHBridgeFinalized`，对齐收款地址和金额。如果消息执行失败，按部署支持的消息重试路径处理；已在 Portal 标为最终执行的提款不能靠再次调用同一个最终执行入口补救。
+
+用户拒签后允许从当前链上状态继续。广播结果未知或交易被替换时，先查目标链回执和对应状态再决定是否重试。看到证明或最终执行所在块被重组时，从规范链重建进度。RPC 超时保留上次观测时间，显示待核实。
+
+## 常见错误
+
+- L2 发起成功就开始一个固定到账倒计时。
+- 只保存 L2 交易哈希，默认一笔交易只有一条提款消息。
+- 证明已提交后不再检查争议游戏状态与证明是否仍可用。
+- 把 L1 回执成功直接翻译成「收款人已到账」。
+
+## 面试官追问
+
+1. 用户 A 发起提款，服务 B 提交了证明。恢复页面时如何查证由谁提交，之后如何选择执行入口？
+2. 游戏等待期过去后仍无法最终执行，怎样区分证明失效、暂停和 RPC 异常？
+3. `WithdrawalFinalized` 已出现，目标地址余额未变化，该怎样查到具体停在哪一层？
+
+## 评分标准
+
+### 初级回答
+
+- 能说清 L2 发起和 L1 的两步操作，知道阶段属于哪条链。
+
+### 中级回答
+
+- 能按提款消息恢复跟踪，解释何时需要新的证明。
+- 能用桥事件确认目标到账并处理签名拒绝或暂时查询失败。
+
+### 高级回答
+
+- 能结合证明提交者、游戏有效性与成熟时间决定操作。
+- 能区分 Portal 最终执行、消息执行及资产到账，并为替换、重组和部署差异设计对账路径。
+
+## 参考资料
+
+- [OP Stack Stage One Fault Proofs 的 OptimismPortal 规范](https://specs.optimism.io/fault-proof/stage-one/optimism-portal.html)
+- [OP Stack 提款流程与提款消息](https://specs.optimism.io/protocol/withdrawals.html)
+- [OP Stack 标准桥接口与事件](https://specs.optimism.io/protocol/bridges.html)
+- [OP Stack 跨域消息合约](https://specs.optimism.io/protocol/messengers.html)

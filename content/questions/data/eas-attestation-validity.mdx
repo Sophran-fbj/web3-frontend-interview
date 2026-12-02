@@ -1,0 +1,90 @@
+---
+id: eas-attestation-validity
+slug: eas-attestation-validity
+title: EAS 的 isAttestationValid 返回 true，徽章为何仍应失效？
+summary: 用链上 EAS 记录核对发行者、Schema、接收方、过期时间和撤销状态。
+status: review
+difficulty: intermediate
+category: data
+questionType: debugging
+ecosystems: [evm]
+tags: [eas, attestations, schema, expiration, revocation]
+stacks:
+  eas: Onchain EAS v1.4.0
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 EAS 记录存在性、业务有效性与撤销刷新场景。
+references:
+  - title: EAS v1.4.0 的读取与撤销实现
+    url: https://raw.githubusercontent.com/ethereum-attestation-service/eas-contracts/v1.4.0/contracts/EAS.sol
+  - title: EAS v1.4.0 的 Attestation 字段与时间常量
+    url: https://raw.githubusercontent.com/ethereum-attestation-service/eas-contracts/v1.4.0/contracts/Common.sol
+  - title: EAS 撤销概念说明
+    url: https://docs.attest.org/docs/core--concepts/revocation
+---
+
+## 题目
+
+一个链上课程平台用 EAS 给通过考核的地址展示徽章。发行方撤销了某枚徽章，前端用原 UID 调 `isAttestationValid` 仍然得到 `true`。另一个用户拿着同一 Schema 下的 UID，发行者却是另一地址。仅针对链上 EAS v1.4.0，你会用哪些条件判断徽章当前是否有效？
+
+## 考察目标
+
+- 区分链上记录存在与应用认可的凭证状态。
+- 校验 Schema、发行方、接收账户、过期及撤销记录。
+- 设计索引延迟、读取失败与状态缓存的更新方式。
+
+## 30 秒回答
+
+EAS v1.4.0 的 `isAttestationValid` 检查该 UID 是否有存储记录。撤销会更新记录里的 `revocationTime`。页面用 `getAttestation` 读取完整字段，核对链及合约、预期 Schema、授权发行者和当前账户。确认未撤销后，还要根据业务的到期条件检查 `expirationTime`；零表示不设到期时间。索引器可找候选 UID，关键判断回到链上确认。
+
+## 深入回答
+
+### 用业务策略筛选链上记录
+
+先从已配置的链和 EAS 部署按 UID 查记录。有效记录应匹配预期 Schema UID、当前接收者和应用认可的 attester。Schema 定义数据如何解释，发行者身份与授权规则需由应用附加验证。若凭证有效还取决于 `data` 中的课程或结业级别，应按配置的 Schema 解码并核对字段。应用用可信发行方的链上声明支持自己的徽章含义。
+
+### 将撤销和到期作为显式状态
+
+EAS 的撤销操作将 `revocationTime` 写为撤销时间，同时保留原始记录。`revocable` 表示可否撤销，当前状态看 `revocationTime`。若产品规则是到期即失效，非零 `expirationTime` 小于或等于当前区块时间时，应标为到期。界面倒计时可用于提示；关键状态按同一链上快照的时间和记录判断。RPC 失败时说明待核实，避免把失败当作无记录、已撤销或有效。
+
+### 让列表状态能随时间和链更新
+
+用索引服务找到当前用户的候选 UID，关键入口用 RPC 核对对应记录。缓存绑定链、EAS 部署、UID 和政策版本，在到期时刷新。监听对应 `Revoked` 事件并结合断线补扫，避免仅依赖轮询的索引延迟。重组后按规范链重查。若徽章还决定合约或服务权限，实际权限判断也应使用对应的可信状态与业务条件。
+
+## 常见错误
+
+- 单独用 `isAttestationValid` 判断业务徽章有效。
+- 使用 Schema UID 作为发行者身份证明。
+- 把 `revocable` 误认为已撤销，或把 `expirationTime = 0` 解释为 1970 年到期。
+- 索引服务超时后按有效放行，或长期使用未记录查询区块的状态。
+
+## 面试官追问
+
+1. 用户换链后仍提供同一个 UID，页面会重新核对哪些条件？
+2. 记录未撤销、也未过期，但发行方已被移出认可名单，应该怎样呈现？
+3. 区块浏览器已出现撤销事件，索引服务还没更新时，列表和权限判断分别怎样恢复？
+
+## 评分标准
+
+### 初级回答
+
+- 知道记录存在无法证明徽章当前有效，并会查看撤销和到期时间。
+
+### 中级回答
+
+- 能结合 Schema、attester、recipient 及部署判断徽章状态。
+- 能处理没有记录、已撤销、已到期和查询失败的差别。
+
+### 高级回答
+
+- 能基于同一规范链快照复核关键状态，处理索引滞后、缓存、断线和重组。
+- 能说明实际权限校验的数据来源，以及应用对发行方和 Schema 的信任规则。
+
+## 参考资料
+
+- [EAS v1.4.0 的读取与撤销实现](https://raw.githubusercontent.com/ethereum-attestation-service/eas-contracts/v1.4.0/contracts/EAS.sol)
+- [EAS v1.4.0 的 Attestation 字段与时间常量](https://raw.githubusercontent.com/ethereum-attestation-service/eas-contracts/v1.4.0/contracts/Common.sol)
+- [EAS 撤销概念说明](https://docs.attest.org/docs/core--concepts/revocation)

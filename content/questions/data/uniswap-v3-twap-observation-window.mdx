@@ -1,0 +1,90 @@
+---
+id: uniswap-v3-twap-observation-window
+slug: uniswap-v3-twap-observation-window
+title: Uniswap v3 池能读到现价，为什么 30 分钟 TWAP 读不到？
+summary: 用 Uniswap v3 观测窗口、累计 tick 和报价精度定位 TWAP 读数差异。
+status: review
+difficulty: advanced
+category: data
+questionType: debugging
+ecosystems: [evm]
+tags: [uniswap-v3, twap, oracle, tick, observation]
+stacks:
+  uniswap: v3 Core Oracle / v3 Periphery OracleLibrary
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 TWAP 窗口不足、负 tick 舍入和页面降级场景。
+references:
+  - title: Uniswap v3 价格预言机概念
+    url: https://developers.uniswap.org/docs/protocols/v3/concepts/price-oracles
+  - title: Uniswap v3 Core Oracle 观测与历史边界
+    url: https://github.com/Uniswap/v3-core/blob/main/contracts/libraries/Oracle.sol
+  - title: Uniswap v3 Periphery OracleLibrary 的平均 tick 与报价计算
+    url: https://github.com/Uniswap/v3-periphery/blob/main/contracts/libraries/OracleLibrary.sol
+---
+
+## 题目
+
+一个行情面板能从 Uniswap v3 池读取现价，但 30 分钟 TWAP 在新池上回滚。另一组池的 30 分钟数据可读，前端算出的 tick 和协议工具却偶尔相差 1。怎样区分历史数据不足、计算差异和 RPC 异常，并让行情面板说明每个读数来自哪里？
+
+## 考察目标
+
+- 区分池现价和按时间窗口计算的价格。
+- 解释历史观测可用范围、累计 tick 与负值舍入。
+- 为窗口不足、预期之外的池和 RPC 故障提供准确的产品反馈。
+
+## 30 秒回答
+
+从同一个池调用 `observe([1800, 0])`，按时间先后取累计 tick 差值，再除以 1800 秒。对负数且有余数时按 v3 `OracleLibrary` 向负无穷取整，并按报价方向与代币精度转换。现价可读只说明池的当前状态可用。请求端点早于最旧观测时，30 分钟窗口无法计算。应单独显示历史不足，必要时展示明确标注窗口的替代读数。
+
+## 深入回答
+
+### 先检查观测是否覆盖整段时间
+
+`slot0` 可提供当前价格和观测相关字段。`observe` 接收相对于当前区块时间的秒数，查询一段时间的累计值。池使用环形缓冲区，新条目可能覆盖最旧的记录。目标容量 `observationCardinalityNext` 增大后，还需后续写入填充缓冲区，无法补回过去的观测。可按最旧已初始化观测判断窗口上限，遇到 v3 Core 的 `OLD` 回滚时展示历史不足；RPC 超时、错误池地址或未初始化应分别排查。
+
+### 复现合约的价格口径
+
+算术平均 tick 是较新累计值减去较旧累计值，再除以时间差。从平均 tick 换算出的价格对应几何平均口径。以累计差值为 -5、窗口为 2 秒为例，平均 tick 为 -2.5，`OracleLibrary` 结果取 -3。JavaScript `bigint` 整数除法会向零截断，直接计算会得到 -2。报价时要核对池的 token0、token1、费率档与代币小数位，明确展示哪个币是基准、哪个币是报价币，并保留整数或定点精度到最后一步。
+
+### 给每个读数标注池和窗口
+
+缓存键包含链、池地址、时间窗和观察区块。要同时展示多个窗口，可用一次 `observe` 查询多个秒偏移，使数据在同一调用上下文中比较。切换池或链后旧结果不能覆盖新状态。历史不足时可以显示现价，或展示清楚标注的较短窗口。若下游功能要求指定窗口与来源，则保留不可用状态。面板展示也应考虑池流动性及来源口径，历史可读本身不能保证价格适合结算。
+
+## 常见错误
+
+- 用 `slot0` 的当前价格填补缺失的 TWAP，沿用原来的时间窗标签。
+- 将缓冲区目标容量解释为已覆盖的秒数或区块数。
+- 用向零截断计算负平均 tick，或先把累计值转为 `Number`。
+- 用相同代币对的不同费率池替换读数却沿用原缓存。
+
+## 面试官追问
+
+1. 两分钟和三十分钟的 TWAP 如何在同一 RPC 调用上下文计算？
+2. 升级观测容量之后，为什么新池仍然无法提供昨天的窗口？
+3. 同一池换成反向报价时，怎样验证精度、舍入和展示标签？
+
+## 评分标准
+
+### 初级回答
+
+- 知道现价和历史窗口读数不同，并能识别历史数据不足。
+
+### 中级回答
+
+- 能说明累计 tick 差值、时间窗和代币精度的计算口径。
+- 能区分窗口不足、错误目标和 RPC 异常，正确标注降级读数。
+
+### 高级回答
+
+- 能复现负 tick 舍入并解释几何平均价格的来源。
+- 能设计按区块、池和时间窗隔离的缓存及可复核读数。
+
+## 参考资料
+
+- [Uniswap v3 价格预言机概念](https://developers.uniswap.org/docs/protocols/v3/concepts/price-oracles)
+- [Uniswap v3 Core Oracle 观测与历史边界](https://github.com/Uniswap/v3-core/blob/main/contracts/libraries/Oracle.sol)
+- [Uniswap v3 Periphery OracleLibrary 的平均 tick 与报价计算](https://github.com/Uniswap/v3-periphery/blob/main/contracts/libraries/OracleLibrary.sol)

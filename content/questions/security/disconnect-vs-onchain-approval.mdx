@@ -1,0 +1,74 @@
+---
+id: disconnect-vs-onchain-approval
+slug: disconnect-vs-onchain-approval
+title: "断开 DApp 的钱包连接后，代币授权还在吗？"
+summary: "区分钱包账户连接与 ERC-20 链上额度，并说明各自的撤销方式。"
+status: review
+difficulty: beginner
+category: security
+questionType: comparison
+ecosystems: [evm]
+tags: [erc-20, allowance, wallet, revoke]
+stacks:
+  erc-20: "final"
+  wallet: "EVM 钱包连接与代币授权"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分钱包账户连接与 ERC-20 链上额度，并说明各自的撤销方式。"
+references:
+  - title: "ERC-20 的 approve 与 allowance"
+    url: https://eips.ethereum.org/EIPS/eip-20
+  - title: "MetaMask 断开 DApp 与代币授权说明"
+    url: https://support.metamask.com/more-web3/dapps/disconnect-wallet-from-a-dapp/
+---
+
+## 题目
+
+用户在 DApp 里点击「断开连接」，然后认为之前给兑换合约的 USDC 额度已取消。页面应该怎样解释这两个操作？
+
+## 考察目标
+
+- 指出连接与额度存储在哪。
+- 知道如何确认旧额度已经撤销。
+
+## 30 秒回答
+
+钱包连接影响页面取得账号及请求钱包交互的权限。ERC-20 额度保存在代币合约里，按持有人和 spender 记录。断开连接后额度仍要按链核对。撤销普通 ERC-20 额度通常要提交把该 spender 额度设为零的链上交易。
+
+## 深入回答
+
+查额度前先核对链、代币地址、持有人和 spender。一个 DApp 的不同路由也可能使用不同 spender。可以把页面按钮分别命名为「断开连接」和「撤销代币额度」，明确后者需要链上确认。
+
+用户拒绝撤销交易，或 RPC 无法读出最终状态时，页面仍需显示旧额度或待核实。交易成功后重新读取合约的 `allowance`，再反馈是否已归零。
+
+## 常见错误
+
+- 断开后直接把界面额度设为零。
+- 在错误的链或针对错误的 spender 显示撤销成功。
+
+## 面试官追问
+
+1. 不重新连接钱包能否查询某个地址的公开额度？
+2. 授权回到零后，是否会撤销已经执行的转账？
+
+## 评分标准
+
+### 初级回答
+
+- 知道断开连接与归零链上额度是两个操作。
+
+### 中级回答
+
+- 可以指出查询和撤销对应的链与三组地址。
+
+### 高级回答
+
+- 能应对不同 spender、拒签和确认后重新核对。
+
+## 参考资料
+
+- [ERC-20 的 approve 与 allowance](https://eips.ethereum.org/EIPS/eip-20)
+- [MetaMask 断开 DApp 与代币授权说明](https://support.metamask.com/more-web3/dapps/disconnect-wallet-from-a-dapp/)

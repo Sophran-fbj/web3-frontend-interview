@@ -1,0 +1,70 @@
+---
+id: recipient-address-from-trusted-source
+slug: recipient-address-from-trusted-source
+title: "转账历史里的地址，为什么不能直接当收款联系人？"
+summary: "让转账确认使用完整地址和可信联系人来源，降低误选历史地址的风险。"
+status: review
+difficulty: beginner
+category: security
+questionType: scenario
+ecosystems: [evm]
+tags: [recipient, address-poisoning, wallet-safety]
+stacks:
+  ethereum: "EVM 地址与公开转账记录"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "让转账确认使用完整地址和可信联系人来源，降低误选历史地址的风险。"
+references:
+  - title: "MetaMask 关于历史地址误识别的安全说明"
+    url: https://support.metamask.com/stay-safe/protect-yourself/wallet-and-hardware/address-poisoning-scams/
+---
+
+## 题目
+
+资产页拟把最近互动的地址自动填入转账表单。用户扫一眼首尾字符就点了确认。这个默认行为存在什么风险，你会如何改？
+
+## 考察目标
+
+- 知道链上活动和用户认可的联系人含义不同。
+- 能设计完整地址核对与确认入口。
+
+## 30 秒回答
+
+历史记录中的地址由链上活动产生，用户可能没有确认过它。首尾接近的地址容易看错。默认从用户主动保存的地址簿或当前明确提供的收款信息获取地址，并在确认页展示完整地址和网络。
+
+## 深入回答
+
+列表可以用缩略地址展示密集信息。转账确认阶段应提供完整地址、复制能力和来源标签，让用户用受信渠道核对。若用户从历史记录显式选中地址，提醒再次确认。
+
+收藏地址按网络语义展示，确认后将这份确定的地址传给钱包。候选地址变化时刷新确认页。显示名、图标或校验和可以帮助区分信息，但不能替代接收方身份核对。
+
+## 常见错误
+
+- 把最近发生互动的地址标成已验证联系人。
+- 只比对前后几个字符就自动落入交易参数。
+
+## 面试官追问
+
+1. 两个地址显示缩写相同，确认页需要增加哪些信息？
+2. 用户选了联系人后切换网络，哪一步要重新检查？
+
+## 评分标准
+
+### 初级回答
+
+- 能说明历史记录无法证明应该再次转给谁。
+
+### 中级回答
+
+- 能展示完整地址、网络和收款来源。
+
+### 高级回答
+
+- 能确保表单变化后重新确认，并使交易使用同一份收款地址。
+
+## 参考资料
+
+- [MetaMask 关于历史地址误识别的安全说明](https://support.metamask.com/stay-safe/protect-yourself/wallet-and-hardware/address-poisoning-scams/)

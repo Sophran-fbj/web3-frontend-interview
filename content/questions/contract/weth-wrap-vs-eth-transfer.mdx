@@ -1,0 +1,73 @@
+---
+id: weth-wrap-vs-eth-transfer
+slug: weth-wrap-vs-eth-transfer
+title: "把 ETH 包装成 WETH 后，为什么代币余额和 Gas 余额要分开？"
+summary: "区分原生 ETH、WETH9 余额，以及包装和解包的调用。"
+status: review
+difficulty: beginner
+category: contract
+questionType: comparison
+ecosystems: [evm]
+tags: [eth, weth, erc-20, wrap]
+stacks:
+  ethereum: "Ethereum 原生 ETH / Canonical WETH9"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分原生 ETH、WETH9 余额，以及包装和解包的调用。"
+references:
+  - title: "Canonical WETH9 合约源码"
+    url: https://github.com/gnosis/canonical-weth/blob/master/contracts/WETH9.sol
+  - title: "Ethereum.org 对 WETH 的说明"
+    url: https://ethereum.org/wrapped-eth/
+---
+
+## 题目
+
+用户把 0.5 ETH 包装成 WETH 后，页面仍将 0.5 WETH 计入「可用于 Gas 的余额」。请说明余额读取和交互按钮应该怎样设计。
+
+## 考察目标
+
+- 区分原生币和 ERC-20 合约余额。
+- 能解释包装与解包的金额变化。
+
+## 30 秒回答
+
+ETH 和 WETH 是不同的资产读数。在 Ethereum 上，交易 Gas 以 ETH 支付。WETH9 的 `deposit()` 接收 ETH 并给用户记入 WETH，`withdraw(amount)` 减少 WETH 余额并返还 ETH。
+
+## 深入回答
+
+读取 ETH 用账户的原生币余额，读取 WETH 用对应链上 WETH 合约的 `balanceOf`。包装时把输入额作为 `deposit()` 的 `value`。解包时金额在 `withdraw` 的调用参数中。
+
+普通用户自付费用时，包装前应留出 ETH 支付 Gas。包装完成后按实际回执分别刷新两种余额。同样，转让 WETH 给其他地址调用的是代币转账，不会让对方直接收到 ETH。
+
+## 常见错误
+
+- 把 WETH 余额合并进可用 Gas 的 ETH。
+- 解包时把要解包的 WETH 金额写成 ETH `value`。
+
+## 面试官追问
+
+1. 用户只有 WETH，普通自付的解包交易为什么可能无法提交？
+2. 换链后，WETH 读取的合约地址从哪里取？
+
+## 评分标准
+
+### 初级回答
+
+- 能分开描述 ETH 和 WETH 的读数。
+
+### 中级回答
+
+- 能说明 `deposit` 的 value 和 `withdraw` 的参数。
+
+### 高级回答
+
+- 能覆盖 Gas 预留、换链和包装前后的对账。
+
+## 参考资料
+
+- [Canonical WETH9 合约源码](https://github.com/gnosis/canonical-weth/blob/master/contracts/WETH9.sol)
+- [Ethereum.org 对 WETH 的说明](https://ethereum.org/wrapped-eth/)

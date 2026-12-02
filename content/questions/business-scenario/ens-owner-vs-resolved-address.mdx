@@ -1,0 +1,73 @@
+---
+id: ens-owner-vs-resolved-address
+slug: ens-owner-vs-resolved-address
+title: "ENS 登记的所有者和解析出来的收款地址，哪个该用于转账？"
+summary: "区分 ENS 的名称控制角色与正向解析的地址记录。"
+status: review
+difficulty: beginner
+category: business-scenario
+questionType: comparison
+ecosystems: [evm]
+tags: [ens, resolver, ownership, recipient]
+stacks:
+  ens: "ENSv1 Registry / Resolver"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分 ENS 的名称控制角色与正向解析的地址记录。"
+references:
+  - title: "ENS 名称 Owner 与 Manager 术语"
+    url: https://docs.ens.domains/terminology/
+  - title: "ENS 地址解析"
+    url: https://docs.ens.domains/resolution/
+---
+
+## 题目
+
+表单输入一个 `.eth` 名称，名称详情页显示它由账户 A 管理，地址解析得到 B。前端同事准备直接用 A 当接收地址。这个决定是否符合用户输入名称的意图？
+
+## 考察目标
+
+- 区分名称管理权与当前收款记录。
+- 知道转账场景应该读取哪项结果。
+
+## 30 秒回答
+
+用户输入 ENS 名称作为接收方时，应按预期网络和地址类型解析地址记录，并让用户核对解析出的地址 B。名称的所有者与管理者涉及对名称和记录的控制，实际收款值来自解析器。
+
+## 深入回答
+
+名称可以由一个账户管理，记录指向另一个账户，例如团队管理名称，财务账户收款。展示资产资料时可以分别列名称的管理信息和解析记录，避免把两种地址混在一个字段里。
+
+当解析无记录或请求失败时，清除旧的收款候选，允许用户输入并复核完整地址。若确认前发现解析值已经变化，应重新展示结果，由用户再次确认。
+
+## 常见错误
+
+- 解析失败时回退到管理地址。
+- 仅用名称详情页中的收藏或持有人信息决定转账地址。
+
+## 面试官追问
+
+1. 名称的管理者更换了，能否据此判断收款记录也变了？
+2. 名称成功解析为 B，但用户预期收款为 A，页面应如何处理？
+
+## 评分标准
+
+### 初级回答
+
+- 能指出应以解析的收款地址作为转账候选。
+
+### 中级回答
+
+- 能解释管理地址与收款记录各自的含义。
+
+### 高级回答
+
+- 能区分无记录、解析失败和记录变化，并让用户明确确认。
+
+## 参考资料
+
+- [ENS 名称 Owner 与 Manager 术语](https://docs.ens.domains/terminology/)
+- [ENS 地址解析](https://docs.ens.domains/resolution/)

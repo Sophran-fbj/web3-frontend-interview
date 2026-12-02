@@ -1,0 +1,93 @@
+---
+id: uniswap-v4-pool-identity
+slug: uniswap-v4-pool-identity
+title: Uniswap v4 共用一个 PoolManager，怎样准确找到池？
+summary: 通过 PoolKey、PoolId 和 StateView 识别池身份，处理动态费率、原生币与报价对应关系。
+status: review
+difficulty: intermediate
+category: contract
+questionType: debugging
+ecosystems: [evm]
+tags: [uniswap-v4, pool-manager, pool-key, pool-id, state-view, hooks]
+stacks:
+  uniswap: v4 Core PoolManager / v4 Periphery StateView
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增池身份计算、状态读取和路由核对场景。
+references:
+  - title: Uniswap v4 PoolKey 源码
+    url: https://github.com/Uniswap/v4-core/blob/main/src/types/PoolKey.sol
+  - title: Uniswap v4 PoolId 源码
+    url: https://github.com/Uniswap/v4-core/blob/main/src/types/PoolId.sol
+  - title: Uniswap v4 StateView 读取指南
+    url: https://developers.uniswap.org/docs/protocols/v4/guides/state-view
+  - title: Uniswap v4 动态费用说明
+    url: https://developers.uniswap.org/docs/protocols/v4/concepts/dynamic-fees
+---
+
+## 题目
+
+一个原来按池地址缓存报价的 Uniswap v3 页面接入 v4。测试发现两个 ETH/USDC 池被合并，选了一个带 Hook 的池，确认页却显示另一个池的价格。查询某些池 ID 时也得到了全零读数。你会怎样识别池身份、读取状态并核对报价使用的池？
+
+## 考察目标
+
+- 区分 PoolManager 部署地址、完整 PoolKey 和 PoolId。
+- 根据链、池参数和原生币标记正确构建读取上下文。
+- 区分身份字段、当前费率和具体交易的报价。
+
+## 30 秒回答
+
+v4 的池状态由 PoolManager 按 `PoolId` 管理。完整的 `PoolKey` 含排序后的两种货币、`fee`、`tickSpacing` 和 `hooks`。按合约 ABI 编码后求 `keccak256` 得到池 ID。缓存同时纳入链和 PoolManager 部署，通过对应的 StateView 读取。动态费率和 Hook 会影响实际报价，确认页应复核报价指向的完整池与执行参数。
+
+## 深入回答
+
+### 用完整参数找对池
+
+`currency0` 和 `currency1` 按地址排序，与用户买入或卖出的方向独立。v4 中原生币用零地址表示，因此原生 ETH 与 WETH 是不同池资产。`fee`、`tickSpacing` 和 `hooks` 任意一项变化，都需要用新的 `PoolKey`。由 `keccak256(abi.encode(poolKey))` 算出的 ID 不包含链或 PoolManager 地址，跨部署缓存还需要外层身份。池列表可以对接索引器，并用指定部署的池初始化记录或链上状态核对。
+
+### 区分池状态和报价
+
+使用同一个 PoolManager 对应的 StateView 查询 `getSlot0(poolId)` 与 `getLiquidity(poolId)`。没有初始化的池和零活跃流动性的已初始化池要分别处理。可核对初始化时记录的 PoolKey 与 `sqrtPriceX96` 是否存在，RPC 错误也应另行显示。动态费率池的 `fee` 字段表达费率模式，最新存储的 LP 费和特定 swap 采用的费率可能不同。Hook 可在交易时调整行为，报价应走支持该池及实际 Hook 参数的调用路径。
+
+### 让确认页与执行一致
+
+从报价结果核对链、路由、池 ID、方向、输入金额与报价时点。换池或切链后清除旧报价，并忽略旧请求的迟到响应。签名前用将要发送的调用做预检，保留业务需要的滑点约束。若 RPC 不可用或 Hook 不支持该调用，应显示无法报价，或让用户另选一条明确标注的路由。成交后根据真实回执和资金变动更新显示。
+
+## 常见错误
+
+- 把 PoolManager 地址当成某一个池的唯一标识。
+- 以用户交易方向排列 `currency0` 和 `currency1`，或将 ETH 和 WETH 使用同一个缓存项。
+- 对 PoolKey 字段使用拼接字符串或错误的 ABI 编码求 ID。
+- 用动态费率标志当作最终手续费，或把零流动性读数直接当作无池。
+
+## 面试官追问
+
+1. 两个 PoolKey 仅 Hook 地址不同，索引 API 可以共用哪一层数据？
+2. 同一个 PoolId 能否出现在两个 PoolManager 中？前端如何隔离？
+3. 一个池的当前 LP 费与模拟交换的费用不同，你会查什么？
+
+## 评分标准
+
+### 初级回答
+
+- 知道 v4 池共享 PoolManager，并能指出需要按 PoolId 查询。
+
+### 中级回答
+
+- 能正确处理 PoolKey 字段、币种排序和原生币标记。
+- 能读 StateView，并将池状态、报价与接口错误分开。
+
+### 高级回答
+
+- 能设计跨部署的池身份与缓存，解释动态费率和 Hook 对实际调用的影响。
+- 能从路由和交易结果核对同一池的报价、执行及异常恢复。
+
+## 参考资料
+
+- [Uniswap v4 PoolKey 源码](https://github.com/Uniswap/v4-core/blob/main/src/types/PoolKey.sol)
+- [Uniswap v4 PoolId 源码](https://github.com/Uniswap/v4-core/blob/main/src/types/PoolId.sol)
+- [Uniswap v4 StateView 读取指南](https://developers.uniswap.org/docs/protocols/v4/guides/state-view)
+- [Uniswap v4 动态费用说明](https://developers.uniswap.org/docs/protocols/v4/concepts/dynamic-fees)

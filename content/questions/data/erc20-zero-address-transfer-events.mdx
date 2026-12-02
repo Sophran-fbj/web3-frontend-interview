@@ -1,0 +1,74 @@
+---
+id: erc20-zero-address-transfer-events
+slug: erc20-zero-address-transfer-events
+title: "ERC-20 Transfer 里的 0x0 地址代表谁？"
+summary: "用零地址区分标准代币的铸造、销毁和普通转账记录。"
+status: review
+difficulty: beginner
+category: data
+questionType: concept
+ecosystems: [evm]
+tags: [erc-20, transfer-event, mint, burn]
+stacks:
+  erc-20: "final"
+  openzeppelin: "Contracts 5.x ERC20"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "用零地址区分标准代币的铸造、销毁和普通转账记录。"
+references:
+  - title: "ERC-20 Transfer 事件约定"
+    url: https://eips.ethereum.org/EIPS/eip-20
+  - title: "OpenZeppelin ERC20 的铸造与销毁"
+    url: https://docs.openzeppelin.com/contracts/5.x/api/token/erc20
+---
+
+## 题目
+
+活动列表收到两条来自同一个 OpenZeppelin ERC20 合约的日志，一条是零地址发给 Alice，一条是 Alice 发给零地址。页面应分别怎么解释？
+
+## 考察目标
+
+- 在已知实现中正确解读 `Transfer` 两端。
+- 区分日志里的方向与真实持有人。
+
+## 30 秒回答
+
+在题设的实现里，`from` 是零地址代表铸造，`to` 是零地址代表销毁。两端均为普通地址时按转账展示。读取时要确认日志来自预期的代币合约。
+
+## 深入回答
+
+ERC-20 建议铸造时发出从零地址开始的 `Transfer`。OpenZeppelin 的标准实现中，销毁以发往零地址的 `Transfer` 表示。产品可以按已知实现解码这类日志，对不确定的代币保留原始活动描述。
+
+地址与金额是两个独立条件。金额为零的事件可以是合法转移，不能凭金额就判定铸造或销毁。要确认用户收到多少，用日志的原始数量和正确的代币显示精度。
+
+## 常见错误
+
+- 把零地址标成一个可管理余额的普通联系人。
+- 把零金额和零地址当成同一种事件条件。
+
+## 面试官追问
+
+1. 金额为零，两端地址都非零，是否应显示为销毁？
+2. 同一回执中为何要核对发出日志的代币地址？
+
+## 评分标准
+
+### 初级回答
+
+- 能正确识别题设中的铸造和销毁。
+
+### 中级回答
+
+- 能区分零地址、零数量以及代币合约。
+
+### 高级回答
+
+- 能说明标准建议和具体实现的边界，保留可核对的事件信息。
+
+## 参考资料
+
+- [ERC-20 Transfer 事件约定](https://eips.ethereum.org/EIPS/eip-20)
+- [OpenZeppelin ERC20 的铸造与销毁](https://docs.openzeppelin.com/contracts/5.x/api/token/erc20)

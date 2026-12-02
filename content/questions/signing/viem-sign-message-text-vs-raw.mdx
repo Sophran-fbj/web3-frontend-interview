@@ -1,0 +1,74 @@
+---
+id: viem-sign-message-text-vs-raw
+slug: viem-sign-message-text-vs-raw
+title: "签名里的 0x4142，何时是文本，何时是两个字节？"
+summary: "区分 viem 的 UTF-8 文本与原始字节消息，避免前后端对同一个输入算出不同摘要。"
+status: review
+difficulty: beginner
+category: signing
+questionType: debugging
+ecosystems: [evm]
+tags: [viem, personal-sign, eip-191, utf8]
+stacks:
+  viem: "2.x signMessage / verifyMessage"
+  eip-191: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分 viem 的 UTF-8 文本与原始字节消息，避免前后端对同一个输入算出不同摘要。"
+references:
+  - title: "viem signMessage 的文本及原始字节参数"
+    url: https://viem.sh/docs/actions/wallet/signMessage
+  - title: "EIP-191 以太坊签名数据格式"
+    url: https://eips.ethereum.org/EIPS/eip-191
+---
+
+## 题目
+
+前端把 `"0x4142"` 作为字符串交给 viem 的 `signMessage`，服务端却把它当成已编码的十六进制消息验签。签名来自正确的账户，为何对不上？
+
+## 考察目标
+
+- 能数清文本与十六进制字节的长度。
+- 能让签名与验签约定同一种输入。
+
+## 30 秒回答
+
+字符串 `"0x4142"` 有 6 个 UTF-8 字节。以 viem 的 `raw` 参数传同样的十六进制值时，内容只有 `0x41` 和 `0x42` 两个字节。EIP-191 会用消息的字节长度和内容构造摘要，两种签名输入因此不同。
+
+## 深入回答
+
+在 viem 中，`message` 传字符串会按文本处理。若业务签的是已编码字节，应明确使用 `message: { raw: "0x4142" }`。服务端验签也要使用同样的消息类型。
+
+对于人可读的挑战消息，保留签名前的完整文本，不要在验签时擅自修改空格、换行或编码。消息含中文时，浏览器字符串长度也可能与 UTF-8 字节长度不同。排查时用实际编码结果比较两端的 bytes。
+
+## 常见错误
+
+- 看到 `0x` 就把文本当作字节。
+- 用字符串长度代替 UTF-8 字节长度。
+
+## 面试官追问
+
+1. 原始字节 `0x4142` 对应的文本是什么？
+2. 登录消息多出一个换行，旧签名还能验过吗？
+
+## 评分标准
+
+### 初级回答
+
+- 能解释 6 个文本字节和 2 个原始字节的差别。
+
+### 中级回答
+
+- 能正确选择 viem 输入形式并让验签端复现。
+
+### 高级回答
+
+- 能检查编码、换行和消息来源的完整性。
+
+## 参考资料
+
+- [viem signMessage 的文本及原始字节参数](https://viem.sh/docs/actions/wallet/signMessage)
+- [EIP-191 以太坊签名数据格式](https://eips.ethereum.org/EIPS/eip-191)

@@ -1,0 +1,70 @@
+---
+id: ens-eth-expiry-grace-period
+slug: ens-eth-expiry-grace-period
+title: ".eth 域名已经到期，为什么别人暂时注册不了？"
+summary: "区分传统 ENS .eth 注册器的到期、续期宽限期与开放注册。"
+status: review
+difficulty: beginner
+category: business-scenario
+questionType: concept
+ecosystems: [evm]
+tags: [ens, eth-registrar, expiry, renewal]
+stacks:
+  ens: "ENSv1 .eth 二级域名 / ETH Registrar"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分传统 ENS .eth 注册器的到期、续期宽限期与开放注册。"
+references:
+  - title: "ENSv1 ETH Registrar 的续期与临时溢价阶段"
+    url: https://docs.ens.domains/registry/eth/
+---
+
+## 题目
+
+一个 ENS 注册页面看到 `.eth` 二级域名的到期时间已经过去，就把它显示成「可以注册」，实际合约却拒绝。题设采用 ENSv1 的 `.eth` 注册器。为什么？
+
+## 考察目标
+
+- 区分域名到期与可重新注册。
+- 能从注册器查询状态决定入口。
+
+## 30 秒回答
+
+ENSv1 的 `.eth` 注册在到期后还有 90 天续期宽限期，别人此时不能重新注册。宽限期结束后，未续期名称可以进入公开注册，初期可能有临时溢价。因此显示到期和显示可注册应分别判断。
+
+## 深入回答
+
+页面可展示链上的名称到期时间，以及注册器查询出的当前可用性。原持有人遇到到期但仍在宽限期的情况，可以看到续期说明。其他用户应看到该名称尚不可注册的原因。
+
+宽限期后不要沿用之前缓存的报价。重新查名称可用性与当前价格，成功提交后以合约交易结果刷新。这里的天数以题设注册器为准，其他域名体系有各自规则。
+
+## 常见错误
+
+- 用浏览器时钟超过到期时间作为唯一注册条件。
+- 只显示原注册费，忽略适用的临时溢价。
+
+## 面试官追问
+
+1. 其他用户在宽限期内会看到什么？
+2. 名称刚跨过宽限期边界，确认前应该重查什么？
+
+## 评分标准
+
+### 初级回答
+
+- 知道到期后仍可能处于续期宽限期。
+
+### 中级回答
+
+- 能按链上状态显示续期、等待与可注册。
+
+### 高级回答
+
+- 能核对版本差异、时间边界和当前报价。
+
+## 参考资料
+
+- [ENSv1 ETH Registrar 的续期与临时溢价阶段](https://docs.ens.domains/registry/eth/)

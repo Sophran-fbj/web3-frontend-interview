@@ -1,0 +1,88 @@
+---
+id: ccip-read-offchain-lookup
+slug: ccip-read-offchain-lookup
+title: ENS 正向解析遇到 OffchainLookup，该怎样继续？
+summary: 解释 ERC-3668 的合约读、网关读和回调验证，并处理转账地址解析失败。
+status: review
+difficulty: advanced
+category: data
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-3668, ccip-read, offchain-lookup, ens]
+stacks:
+  erc-3668: final
+  viem: 2.x Public Client / ccipRead
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 CCIP Read 网关状态、回调检查与收款地址解析场景。
+references:
+  - title: ERC-3668 CCIP Read 查找与回调协议
+    url: https://eips.ethereum.org/EIPS/eip-3668
+  - title: viem Public Client 的 CCIP Read 配置
+    url: https://viem.sh/docs/clients/public
+---
+
+## 题目
+
+转账页允许输入 ENS 名称。同一个名称在使用 viem 的页面能够解析，另一个仅做普通 `eth_call` 的实现却收到带 `OffchainLookup` 的回滚。还有一次网关返回 HTTP 200，页面却没得到收款地址。请解释这两个现象，并说明怎样设计失败、重试和确认流程。
+
+## 考察目标
+
+- 理解 CCIP Read 如何在合约读取中续接链外查找。
+- 说清地址匹配、网关响应与合约回调的职责。
+- 管理查询隐私、RPC 故障和收款地址失效。
+
+## 30 秒回答
+
+ERC-3668 用特定回滚让支持客户端继续读取。客户端确认回滚中的 `sender` 是本次调用目标，再用指定网关取得不透明字节，并将字节与 `extraData` 交给该目标合约的回调继续执行 `eth_call`。只有回调成功后才解码结果。网关超时、回调拒绝和明确没有地址记录应显示不同状态。转账确认前复核当前解析出的完整地址。
+
+## 深入回答
+
+### 分清三段读取各自的结果
+
+普通 `eth_call` 把回滚交给调用方，CCIP Read 客户端识别其中的 `OffchainLookup`。确认 `sender` 与当前调用目标一致后，按 ERC-3668 处理 HTTPS URL 模板：含 `data` 占位符的模板走 GET，省略该占位符时走 JSON POST。HTTP 200 通常只意味着网关交回一段响应数据。客户端仍需将响应和原回滚附带的 `extraData` 传给同一目标上的回调。验证规则由具体合约决定，例如要求响应绑定原请求。应用使用回调返回的结果。
+
+### 给错误保留来源
+
+首段 RPC 失败、`sender` 不一致、网关不可达、回调拒绝以及回调成功但无记录，是不同状态。ERC-3668 的客户端流程对网关 4xx 和 5xx 的处理不同，规范示例流程在 4xx 时停止，在 5xx 时可试下一 URL。封装库可能有自己的重试行为，应针对所用版本确认。使用 viem 时可配置 Public Client 的 `ccipRead`，由应用决定自定义请求、允许的网关和超时。保留查找次数上限，避免多层回调持续占用请求资源。
+
+### 按收款确认的要求缓存和复核
+
+网关会收到实际查询数据。服务端代理应限制获准的 HTTPS 出站目标与重定向，避免代理把查询发往内部资源；监控按类别计数，无需长期记录完整查询。缓存按链、解析上下文和名称隔离，记录读数时间。输入改动、切链或解析配置变更时，丢弃旧请求的迟到结果。若确认前解析仍失败，可请用户自行提供且复核完整地址。解析结果发生变化时更新确认页并让用户重新确认接收方。
+
+## 常见错误
+
+- 遇到任意 revert 都向网关重试，或忽略 `sender` 检查。
+- 把网关 JSON 中的字段直接用作最终收款地址。
+- 将网关 404、RPC 超时或验证失败一律写成「名称不存在」。
+- 确认页未展示最终地址，仍使用用户修改输入前的缓存。
+
+## 面试官追问
+
+1. 网关返回 200，回调却报错，前端应怎样定位并提示？
+2. 如果需要在服务端转发查找，怎样约束允许的网关和超时？
+3. 用户回到确认页时发现名称解析到了一个新地址，要怎样处理之前的确认？
+
+## 评分标准
+
+### 初级回答
+
+- 知道 `OffchainLookup` 可开启链外查找，网关响应需要经过合约回调。
+
+### 中级回答
+
+- 能说明目标匹配、请求与回调的数据流，区分无记录和查找失败。
+- 能按链和解析上下文隔离旧结果，正确展示最终确认地址。
+
+### 高级回答
+
+- 能为重试、查找上限、网关请求隐私和服务端出站限制给出可执行方案。
+- 能解释回调验证由解析合约决定，并处理结果变化及确认竞态。
+
+## 参考资料
+
+- [ERC-3668 CCIP Read 查找与回调协议](https://eips.ethereum.org/EIPS/eip-3668)
+- [viem Public Client 的 CCIP Read 配置](https://viem.sh/docs/clients/public)

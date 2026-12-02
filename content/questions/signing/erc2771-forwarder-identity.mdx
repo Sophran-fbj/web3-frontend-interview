@@ -1,0 +1,91 @@
+---
+id: erc2771-forwarder-identity
+slug: erc2771-forwarder-identity
+title: ERC-2771 代发成功后，为什么积分记在了转发合约名下？
+summary: 区分外层交易发送者、可信 Forwarder 和用户签名者，按真实调用路径预演和对账。
+status: review
+difficulty: advanced
+category: signing
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-2771, meta-transaction, eip-712, relayer, trusted-forwarder]
+stacks:
+  erc-2771: final
+  openzeppelin: Contracts 5.4 / ERC2771Forwarder / ERC2771Context
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 ERC-2771 代发身份、预演入口与结果核对场景。
+references:
+  - title: ERC-2771 可信转发协议
+    url: https://eips.ethereum.org/EIPS/eip-2771
+  - title: OpenZeppelin Contracts 5.x 元交易模块
+    url: https://docs.openzeppelin.com/contracts/5.x/api/metatx
+  - title: OpenZeppelin ERC2771Forwarder v5.4.0 源码
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/metatx/ERC2771Forwarder.sol
+---
+
+## 题目
+
+一个签到页面接入 OpenZeppelin `ERC2771Forwarder`。用户签署元交易，服务端提交外层交易，区块浏览器显示交易成功，但积分被记到了 Forwarder 名下。另一些请求还会在发送前就失败。你会怎样定位身份和参数错误，并让前端可靠地展示执行结果？
+
+## 考察目标
+
+- 能说明用户、服务端代发账户和 Forwarder 的角色。
+- 能按实际验签合约准备签名，在正确入口执行模拟。
+- 能核对用户业务结果，并处理授权过期和多端请求冲突。
+
+## 30 秒回答
+
+外层 `from` 是付 gas 的代发账户，收款或签到合约看到的直接 `msg.sender` 是 Forwarder。支持 ERC-2771 的业务合约应在确认可信转发来源后，用 `_msgSender()` 获取用户身份。前端按目标链、Forwarder 地址和最新请求 nonce 构造签名，在转发入口预演，并用业务事件或用户积分余额确认执行结果。
+
+## 深入回答
+
+### 先核对三个地址和接入路径
+
+在目标交易调用中，用户签名声明 `from`，服务端代发账户调用 Forwarder，Forwarder 再调用目标业务合约。因此需要先验证目标合约上的 `isTrustedForwarder` 接受当前配置，确认使用的业务实现能通过 `ERC2771Context` 读取有效发送者。若记账仍直接使用 `msg.sender`，前端改变显示或替换表单参数无法修正存储结果。可从实际合约状态、事件和调用参数确认问题发生在哪层。
+
+### 用正确的域、nonce 和入口签名
+
+ERC-2771 定义的是目标合约和可信转发方的交互约定。题设的 OpenZeppelin 5.4 实现另行定义 EIP-712 签名结构，签名域属于 Forwarder，消息包含用户、目标、`data`、转发 gas、`value`、截止时间及从 Forwarder 查询的用户 nonce。代发账户的交易 nonce 是独立的。把正常签到 calldata 放进请求，核对它表示的目标方法及参数。可用 Forwarder 的 `verify` 检查请求预条件，但还需在实际 Forwarder 入口和发件账号上下文模拟涉及 `value` 的完整交易。
+
+### 以签到实际记账作为完成条件
+
+区分已签名、代发已受理、外层已上链和用户签到已生效。核对原目标合约及用户对应的事件和积分，避免直接沿用服务端回传的成功字段。用户拒签不产生提交记录；代发接口超时可先用原请求标识查询。遇到 nonce 变化、过期或配置变更时重做检查，需改动已签字段则重新确认。交易替换或重组后继续核对实际执行结果。
+
+## 常见错误
+
+- 用外层交易发送者当作积分归属账户。
+- 使用业务合约地址填写 Forwarder 签名域，或查询 EOA 交易 nonce 来签转发请求。
+- 只模拟用户直接调用，遗漏可信转发检查与转发上下文。
+- 看到 `verify` 或外层回执成功就向用户展示签到完成。
+
+## 面试官追问
+
+1. 用户直接调用本来可以签到，改为代发后失败，为什么直接模拟不足以定位？
+2. 代发服务超时后，待签消息中的 nonce 已被其他请求使用。怎样避免重复签到？
+3. 前端能否通过改变签名参数修复合约直接按 `msg.sender` 记账的问题？
+
+## 评分标准
+
+### 初级回答
+
+- 能指出代发账户、Forwarder 和业务用户的身份区别。
+
+### 中级回答
+
+- 能核对可信转发配置、签名域及用户 nonce，并按真实入口模拟。
+- 能处理拒签、过期和无法确定提交结果的状态。
+
+### 高级回答
+
+- 能解释业务读取 `msg.sender` 与 `_msgSender()` 的行为差异，并定位不兼容的部署。
+- 能在代发重试、交易替换及重组时恢复到正确的用户业务结果。
+
+## 参考资料
+
+- [ERC-2771 可信转发协议](https://eips.ethereum.org/EIPS/eip-2771)
+- [OpenZeppelin Contracts 5.x 元交易模块](https://docs.openzeppelin.com/contracts/5.x/api/metatx)
+- [OpenZeppelin ERC2771Forwarder v5.4.0 源码](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/metatx/ERC2771Forwarder.sol)

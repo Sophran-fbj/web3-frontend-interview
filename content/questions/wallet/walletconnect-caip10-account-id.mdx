@@ -1,0 +1,74 @@
+---
+id: walletconnect-caip10-account-id
+slug: walletconnect-caip10-account-id
+title: "WalletConnect 返回的 eip155:1:0x… 是什么？"
+summary: "识别 CAIP-10 账户标识，并按已授权网络找到相应地址。"
+status: review
+difficulty: beginner
+category: wallet
+questionType: concept
+ecosystems: [evm]
+tags: [walletconnect, caip-10, eip155, account]
+stacks:
+  walletconnect: "Sign API v2 Namespaces"
+  caip-10: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "识别 CAIP-10 账户标识，并按已授权网络找到相应地址。"
+references:
+  - title: "CAIP-10 账户 ID 规范"
+    url: https://standards.chainagnostic.org/CAIPs/caip-10
+  - title: "WalletConnect v2 Namespaces"
+    url: https://specs.walletconnect.com/2.0/specs/clients/sign/namespaces
+---
+
+## 题目
+
+钱包返回一个以 `eip155:1:` 开头的字符串，前端把整个字符串交给以太坊地址校验后报错。团队打算删掉前缀保存。前缀表达了什么？
+
+## 考察目标
+
+- 了解 CAIP-10 在 EVM 场景下的组成。
+- 能在使用裸地址前核对网络和会话范围。
+
+## 30 秒回答
+
+`eip155:1:0x…` 是 CAIP-10 账户 ID。`eip155:1` 是链标识，最后一段才是地址。以太坊地址校验只接收地址部分，保存连接账户时应保留它所属的链。
+
+## 深入回答
+
+WalletConnect 会话里的已授权账户可以按 CAIP-10 表达。读取会话时，根据业务目标链选匹配的账户，再把地址段交给只接受 `0x` 地址的调用。
+
+两个网络可能返回同一个地址字符串，但会话授权条件仍按链检查。目标链未获得账户授权时，页面显示相应状态，引导用户通过连接器完成所需授权。切换会话后，清除旧链和旧账户的待确认数据。
+
+## 常见错误
+
+- 把整个 CAIP-10 标识当作合约地址。
+- 只存裸地址并假定对所有链都已授权。
+
+## 面试官追问
+
+1. 地址相同的两个会话条目，什么时候需要保留两条？
+2. 发请求前发现目标链没有批准账户，该如何处理？
+
+## 评分标准
+
+### 初级回答
+
+- 能识别命名空间、链引用和账户地址。
+
+### 中级回答
+
+- 能解释保存完整身份和使用裸地址的不同需求。
+
+### 高级回答
+
+- 能处理授权范围不匹配与连接切换后的状态。
+
+## 参考资料
+
+- [CAIP-10 账户 ID 规范](https://standards.chainagnostic.org/CAIPs/caip-10)
+- [WalletConnect v2 Namespaces](https://specs.walletconnect.com/2.0/specs/clients/sign/namespaces)

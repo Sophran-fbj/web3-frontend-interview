@@ -1,0 +1,90 @@
+---
+id: aave-v3-withdraw-health-factor
+slug: aave-v3-withdraw-health-factor
+title: Aave V3 账户还有存款，为什么不能全部提取？
+summary: 用当前健康因子、操作后预估与目标交易模拟解释借贷页面的提款限制。
+status: review
+difficulty: intermediate
+category: business-scenario
+questionType: scenario
+ecosystems: [evm]
+tags: [aave-v3, lending, collateral, health-factor, withdraw]
+stacks:
+  aave: V3 Pool / Aave V3 Health Factor Preview
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增借贷提款限制、抵押预估和回执对账场景。
+references:
+  - title: Aave V3 Pool 合约接口与提款行为
+    url: https://aave.com/docs/aave-v3/smart-contracts/pool
+  - title: Aave V3 健康因子预估
+    url: https://aave.com/docs/aave-v3/markets/health-factor
+  - title: Aave V3 Origin 仓位数据与健康因子计算
+    url: https://github.com/aave-dao/aave-v3-origin/blob/main/src/contracts/protocol/libraries/logic/GenericLogic.sol
+---
+
+## 题目
+
+一个 Aave V3 借贷页面把用户的 aToken 余额直接显示为「最大可提款」。用户有多个抵押品和未偿借款。点击最大值后，明明当前健康因子大于 1，模拟却回滚。你会怎样定位原因，并让页面可靠地展示提款限制？
+
+## 考察目标
+
+- 区分存款余额、当前健康因子、预估健康因子和实际提款约束。
+- 理解多资产抵押时的价值加权与计价单位。
+- 处理读数缺失、签名前后状态变化和实际到账核对。
+
+## 30 秒回答
+
+aToken 余额给出存款头寸大小，提款还受操作后的抵押健康、市场规则和底层资产可用流动性影响。先按正确市场用 `getUserAccountData` 读取当前仓位，用用户实际输入与当前抵押配置预估提款后健康因子，再从真实发送账户模拟 Pool 的 `withdraw`。预估帮助解释限制，模拟用于确认这组参数在所读区块能执行，最终以交易执行结果为准。
+
+## 深入回答
+
+### 对比的是操作前后两个仓位
+
+健康因子的计算口径是各抵押品按清算阈值加权的价值之和除以债务价值。比如只有一种抵押品，价值 1,000、清算阈值 80%，债务价值 500，当前健康因子为 1.6。若提出价值 400 的抵押品，在价格和债务不变的假设下，因子会降到 0.96。多资产场景需考虑提出的是哪一种抵押品；不能沿用提款前的加权阈值直接乘提款后总价值。
+
+### 用协议配置和模拟解释失败
+
+按链、Pool、账户确定当前仓位。使用与市场一致的预言机计价、代币精度、启用抵押状态和 E-Mode 配置。`getUserAccountData` 的链上健康因子使用 18 位定点精度；无债务时，V3 Origin 合约以最大整数表示，其 SDK 预估接口可用空值呈现无活动债务。界面可直接展示「无借款」。提款预估可以优先使用协议提供的功能，或用同一区块的仓位及配置读数计算。诊断模拟回滚时分别检查余额、抵押健康、市场操作限制和底层资产流动性，保留原始错误以便定位。协议的全额提款参数也会执行这些检查。
+
+### 让确认页能解释时间差
+
+展示当前和预估健康因子，并标明预估使用的区块或时间。健康因子接近限制时，应避免四舍五入后的显示值掩盖原始精度。用户改数量、收款地址、账户或链后取消旧预估，发送前用当前参数重做模拟。RPC 或预估服务失败时显示待核实。用户拒签时保留输入；收到替换或重组信号时跟踪实际执行交易，并从对应 Pool 的提款记录和链上余额确认收款及新仓位。
+
+## 常见错误
+
+- 将 aToken 余额或借款 LTV 等同于当前订单的可提款上限。
+- 用当前健康因子大于 1 推断提款后也大于 1。
+- 用第三方美元价格代替市场的预言机价格，或者混用不同链的抵押参数。
+- 用预估结果提前扣减余额，或把一次模拟成功当作到账证明。
+
+## 面试官追问
+
+1. 用户没有借款，为什么全额提款仍可能模拟失败？
+2. 两种抵押品市值相同、清算阈值不同。为什么提取等值金额得到的健康因子不同？
+3. 页面显示 1.00，合约却拒绝提款。你怎样判断是精度、市场状态变化还是其他限制？
+
+## 评分标准
+
+### 初级回答
+
+- 能解释有存款也可能受抵押和流动性约束。
+
+### 中级回答
+
+- 能区分当前与操作后的健康因子，用同一市场口径读数并模拟 `withdraw`。
+- 能正确处理无借款、估算不可用和精度差异。
+
+### 高级回答
+
+- 能诊断多抵押品、E-Mode 和市场流动性对额度的不同影响。
+- 能解释估算时点与实际执行之间的变化，并处理回执、替换和重组对账。
+
+## 参考资料
+
+- [Aave V3 Pool 合约接口与提款行为](https://aave.com/docs/aave-v3/smart-contracts/pool)
+- [Aave V3 健康因子预估](https://aave.com/docs/aave-v3/markets/health-factor)
+- [Aave V3 Origin 仓位数据与健康因子计算](https://github.com/aave-dao/aave-v3-origin/blob/main/src/contracts/protocol/libraries/logic/GenericLogic.sol)

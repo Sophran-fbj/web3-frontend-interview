@@ -1,0 +1,70 @@
+---
+id: rpc-block-transaction-hashes-or-objects
+slug: rpc-block-transaction-hashes-or-objects
+title: "按区块查交易，为什么 transactions 里只有哈希？"
+summary: "区分 eth_getBlockByNumber 返回的交易哈希和完整交易对象。"
+status: review
+difficulty: beginner
+category: data
+questionType: debugging
+ecosystems: [evm]
+tags: [rpc, block, transaction-hash, json-rpc]
+stacks:
+  ethereum: "Execution JSON-RPC eth_getBlockByNumber"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分 eth_getBlockByNumber 返回的交易哈希和完整交易对象。"
+references:
+  - title: "以太坊 JSON-RPC 的 eth_getBlockByNumber"
+    url: https://ethereum.org/developers/docs/apis/json-rpc/#eth_getblockbynumber
+---
+
+## 题目
+
+一个区块详情页用 `eth_getBlockByNumber` 查询区块，遍历 `transactions` 后读取 `item.to`，却全部显示为空。你先检查哪个参数？
+
+## 考察目标
+
+- 认识查询区块时的完整交易参数。
+- 能区分交易对象和交易执行回执。
+
+## 30 秒回答
+
+查 `eth_getBlockByNumber` 的第二个布尔参数。传 `false` 时 `transactions` 是交易哈希列表，传 `true` 才包含完整交易对象。若界面还要显示每笔执行结果，应另外查询交易回执。
+
+## 深入回答
+
+先读取自己收到的实际数据形状。只显示交易数或链接时，哈希即可。列表还要展示 `from`、`to` 或 `value` 时，可以请求完整交易，或先取哈希再按需查具体交易。
+
+完整交易对象里也存在 `to` 为 `null` 的情况，例如合约创建。页面分别处理区块未找到、缺少字段和合约创建等状态，便于定位问题。
+
+## 常见错误
+
+- 对返回的哈希字符串直接取 `.to`。
+- 以交易对象包含 `to` 推断执行成功。
+
+## 面试官追问
+
+1. 列表只显示哈希与数量，为什么可以保持 `false`？
+2. 完整对象里的 `to` 为 `null` 如何向用户显示？
+
+## 评分标准
+
+### 初级回答
+
+- 知道第二参数控制返回交易的形状。
+
+### 中级回答
+
+- 能按页面所需数据选择哈希或完整对象。
+
+### 高级回答
+
+- 能正确区分合约创建、查询不可用与执行结果。
+
+## 参考资料
+
+- [以太坊 JSON-RPC 的 eth_getBlockByNumber](https://ethereum.org/developers/docs/apis/json-rpc/#eth_getblockbynumber)

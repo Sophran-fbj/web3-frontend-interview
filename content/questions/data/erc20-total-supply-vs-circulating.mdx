@@ -1,0 +1,74 @@
+---
+id: erc20-total-supply-vs-circulating
+slug: erc20-total-supply-vs-circulating
+title: "ERC-20 的 totalSupply 可以直接标成流通量吗？"
+summary: "区分链上合约供应量和数据商按定义计算的流通量。"
+status: review
+difficulty: beginner
+category: data
+questionType: comparison
+ecosystems: [evm]
+tags: [erc-20, total-supply, circulating-supply]
+stacks:
+  erc-20: "final"
+  marketdata: "CoinMarketCap 供给口径"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分链上合约供应量和数据商按定义计算的流通量。"
+references:
+  - title: "ERC-20 的 totalSupply"
+    url: https://eips.ethereum.org/EIPS/eip-20
+  - title: "CoinMarketCap 的供给指标口径"
+    url: https://support.coinmarketcap.com/hc/en-us/articles/360043396252-Supply-Circulating-Total-Max
+---
+
+## 题目
+
+做资产详情页时，API 因暂时无法获得流通量，打算改读 ERC-20 的 `totalSupply()` 并继续使用「流通量」标签。这个替代是否合理？
+
+## 考察目标
+
+- 说明合约供应量和公开市场流通量的差异。
+- 能给数据缺失设计正确显示方式。
+
+## 30 秒回答
+
+`totalSupply()` 读出该链该合约所计的总代币数量。流通量通常还要按数据来源的规则排除一些不流通的余额。可以展示并标注链上总供应量，流通量取得失败则单独显示暂缺。
+
+## 深入回答
+
+普通 ERC-20 的 `totalSupply` 由合约返回一个原始单位整数。格式化时应使用该合约的小数位。它本身没有说明各地址上的余额属于流通、锁仓还是财库资产。
+
+展示流通量时注明来源和更新时间。跨链存在多个合约时，逐个查询得到的是各实例的值，合并时要了解资产的发行与桥接模型，避免重复算进同一份资产。
+
+## 常见错误
+
+- 用链上总供应量替代流通量并保持原标签。
+- 把提供方暂时查不到的值显示为零。
+
+## 面试官追问
+
+1. 同一代币名字在两个合约出现，为什么不直接相加？
+2. 如果只有链上总供应量，页面可以展示哪些确定信息？
+
+## 评分标准
+
+### 初级回答
+
+- 能区分总供应量和流通量。
+
+### 中级回答
+
+- 能给两个指标标明来源与缺失状态。
+
+### 高级回答
+
+- 能解释跨链或多合约统计时的重复计量风险。
+
+## 参考资料
+
+- [ERC-20 的 totalSupply](https://eips.ethereum.org/EIPS/eip-20)
+- [CoinMarketCap 的供给指标口径](https://support.coinmarketcap.com/hc/en-us/articles/360043396252-Supply-Circulating-Total-Max)

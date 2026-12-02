@@ -1,0 +1,91 @@
+---
+id: erc5267-domain-discovery
+slug: erc5267-domain-discovery
+title: 代理合约升级后，怎样修复 EIP-712 签名域不匹配？
+summary: 用 ERC-5267 读取并核对实际签名域，处理可选字段、代理地址、旧版本缓存和兼容路径。
+status: review
+difficulty: intermediate
+category: signing
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-5267, eip-712, domain-separator, proxy, typed-data]
+stacks:
+  erc-5267: final
+  openzeppelin: Contracts Upgradeable 5.4 / EIP712Upgradeable
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增签名域发现、代理升级和旧合约集成排障场景。
+references:
+  - title: ERC-5267 的签名域查询接口
+    url: https://eips.ethereum.org/EIPS/eip-5267
+  - title: EIP-712 结构化数据与签名域编码
+    url: https://eips.ethereum.org/EIPS/eip-712
+  - title: OpenZeppelin EIP712Upgradeable v5.4.0 源码
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable/blob/v5.4.0/contracts/utils/cryptography/EIP712Upgradeable.sol
+---
+
+## 题目
+
+一个使用 OpenZeppelin `EIP712Upgradeable` 的协议通过代理合约验签。升级后旧页面仍用前端配置的域版本签名，钱包操作完成，提交却提示签名无效。另一条链的旧部署不支持 `eip712Domain()`。如何判断错在哪里，并避免下次升级期间继续生成用不了的签名？
+
+## 考察目标
+
+- 能解析 ERC-5267 的字段位图和扩展列表。
+- 能区分代理执行上下文、签名域和业务消息字段。
+- 处理域变化、旧部署无查询接口和签名后状态更新。
+
+## 30 秒回答
+
+从当前链的实际验签入口读 `eip712Domain()`，按 `fields` 位图挑选域字段，并核对 `extensions`。题设中的升级合约在代理的上下文执行，`verifyingContract` 应与预期的代理地址匹配。请求签名前比对目标链、合约、协议消息类型和最新域。对没有查询接口的旧部署，使用该部署对应的官方配置，并在有 `DOMAIN_SEPARATOR()` 时复算对比。
+
+## 深入回答
+
+### 用位图判断字段是否参与签名
+
+ERC-5267 从最低位起依次标记 `name`、`version`、`chainId`、`verifyingContract`、`salt`。例如 `0x0d` 只启用 `name`、`chainId` 和 `verifyingContract`。接口仍会返回位置固定的元组，未启用字段的值没有意义，不能因为返回非空字符串或某个默认值就加入域。`extensions` 的存在与基础位图分开，客户端不了解扩展时，应提示当前无法构造该域。
+
+### 核对验签上下文和消息结构
+
+在该 OpenZeppelin 代理实现中，域使用执行上下文的 `address(this)`。应向应用实际交互的代理地址读取，再核对 `chainId` 和合约地址是否符合接入约定。ERC-5267 的通用接口允许某些合约报告不同的域值，遇到例外需按明确的协议约定验证。域数据对了之后，还要检查业务结构、`primaryType`、nonce、截止时间和原始金额；域查询不提供它们。
+
+### 处理变化和差异化部署
+
+按链和验证入口缓存域。可以监听可选的 `EIP712DomainChanged` 做失效，签名前仍应按需要复核，因为合约不一定发该事件。区分旧合约不支持接口、调用回滚和暂时 RPC 不可用。旧部署可以读取已知的官方域参数，若合约提供 `DOMAIN_SEPARATOR()`，用参数重算出的哈希比对链上值。签名后域或业务 nonce 发生变化时，重新确认并签署新消息。用户拒签后应继续保留未提交状态。
+
+## 常见错误
+
+- 对所有部署硬编码相同域版本，或读取实现合约地址上的数据来给代理签名。
+- 把 `eip712Domain()` 返回的所有字段无条件加入签名域。
+- 把 RPC 超时直接当成接口不支持，并静默回退到默认域。
+- 监听到域失效后，仍把旧签名当作新域的有效输入。
+
+## 面试官追问
+
+1. `version` 返回 `"2"`，但位图没有启用该字段。应怎样构造签名域？
+2. 两个链上的代理地址相同，缓存键为什么仍应包含链？
+3. 如果域和消息结构均正确，你会怎样排查提交时 nonce 已改变？
+
+## 评分标准
+
+### 初级回答
+
+- 能指出签名域在升级后可能变化，并知道应读取实际验证入口。
+
+### 中级回答
+
+- 能按位图构造域，区分代理与实现地址，并识别未知扩展。
+- 能区分旧版本兼容、临时读失败和需要重新签名的状态。
+
+### 高级回答
+
+- 能将域分隔符、链和协议消息一起验证，处理特殊域约定。
+- 能设计跨部署缓存失效以及签名后域或 nonce 改变的恢复流程。
+
+## 参考资料
+
+- [ERC-5267 的签名域查询接口](https://eips.ethereum.org/EIPS/eip-5267)
+- [EIP-712 结构化数据与签名域编码](https://eips.ethereum.org/EIPS/eip-712)
+- [OpenZeppelin EIP712Upgradeable v5.4.0 源码](https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable/blob/v5.4.0/contracts/utils/cryptography/EIP712Upgradeable.sol)

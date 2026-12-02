@@ -1,0 +1,70 @@
+---
+id: erc681-payment-request-qr
+slug: erc681-payment-request-qr
+title: "扫描 ERC-681 收款码后，为什么还要确认交易？"
+summary: "理解以太坊交易请求 URI 中的收款地址、链和金额如何进入钱包确认。"
+status: review
+difficulty: beginner
+category: transaction
+questionType: concept
+ecosystems: [evm]
+tags: [erc-681, payment-uri, wallet, wei]
+stacks:
+  erc-681: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "理解以太坊交易请求 URI 中的收款地址、链和金额如何进入钱包确认。"
+references:
+  - title: "ERC-681 交易请求 URI 规范"
+    url: https://eips.ethereum.org/EIPS/eip-681
+---
+
+## 题目
+
+收款页想放一个以太坊付款二维码。测试用户询问「扫一下会不会直接付钱」，产品同事还想省略二维码内容中的网络。应怎样解释和设计？
+
+## 考察目标
+
+- 知道扫码提供的是交易参数。
+- 理解链 ID 和 ETH 最小单位对请求的影响。
+
+## 30 秒回答
+
+ERC-681 URI 可以向钱包提供收款目标、链和金额。用户还需在钱包核对并确认。原生 ETH 的 `value` 使用 wei；省略链 ID 时钱包可以使用当前网络，所以业务有指定网络时应在请求里表达清楚。
+
+## 深入回答
+
+收款页生成请求前校验目标网络、地址和金额，生成同样信息的可读预览。钱包解析后，用户应能核对实际接收人、网络和金额。部分钱包不支持该 URI，可以同时提供复制收款地址和金额的入口。
+
+扫码或唤起钱包只说明请求已被读取。成功支付仍需依据提交的交易及回执，再按实际转账核对到账。用户取消后可以保留待支付状态。
+
+## 常见错误
+
+- 生成二维码后直接显示交易已提交。
+- 把 `0.1` 作为原生 ETH `value` 而不转换成 wei。
+
+## 面试官追问
+
+1. 不传链 ID，用户钱包停在另一条链怎么办？
+2. 钱包打不开二维码时，怎样保留一条可用的支付路径？
+
+## 评分标准
+
+### 初级回答
+
+- 知道二维码承载的是钱包请求。
+
+### 中级回答
+
+- 能说明 wei、链 ID 和用户确认。
+
+### 高级回答
+
+- 能处理钱包兼容性、拒签和真实到账反馈。
+
+## 参考资料
+
+- [ERC-681 交易请求 URI 规范](https://eips.ethereum.org/EIPS/eip-681)

@@ -1,0 +1,74 @@
+---
+id: explorer-links-follow-transaction-chain
+slug: explorer-links-follow-transaction-chain
+title: "用户切链后，旧交易的区块浏览器链接用哪条链？"
+summary: "依据提交时的链和实际交易哈希构建区块浏览器链接。"
+status: review
+difficulty: beginner
+category: performance-ux
+questionType: scenario
+ecosystems: [evm]
+tags: [block-explorer, chain-id, transaction-hash, viem]
+stacks:
+  viem: "2.x Chain blockExplorers"
+  eip-3091: "stagnant，常见路径约定"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "依据提交时的链和实际交易哈希构建区块浏览器链接。"
+references:
+  - title: "viem Chain 的区块浏览器配置"
+    url: https://viem.sh/docs/chains/introduction
+  - title: "EIP-3091 区块浏览器常见路径约定"
+    url: https://eips.ethereum.org/EIPS/eip-3091
+---
+
+## 题目
+
+用户在测试网发送交易，随后切回主网。历史列表中的「在浏览器查看」点开后却跳到主网并提示找不到。页面用的是当前钱包网络和旧交易哈希。如何修复？
+
+## 考察目标
+
+- 让历史交易链接绑定提交时的链。
+- 区分交易链接与地址链接。
+
+## 30 秒回答
+
+保存交易的 `chainId` 与已知哈希，用这条链的浏览器配置生成链接。钱包当前网络只影响下一次交互。对于支持相应格式的浏览器，交易通常走 `/tx/`，地址走 `/address/`。
+
+## 深入回答
+
+每条提交记录独立保存链和哈希。浏览器基础地址来自受信的应用链配置。常见路径约定可以复用，实际拼接仍要照该链上浏览器支持的路由。
+
+如果没有对应浏览器，可提供复制哈希与链名。用户加速后，确认记录已跟踪到替换交易的真实哈希，再更新链接。打开成功只说明导航到了查询入口，交易状态来自链上回执。
+
+## 常见错误
+
+- 按钱包当前网络生成所有旧交易链接。
+- 把账户地址放到交易详情路径。
+
+## 面试官追问
+
+1. 同一条记录被加速，链接该指向旧哈希还是新哈希？
+2. 应用没有为该链配浏览器，应怎样保留追踪能力？
+
+## 评分标准
+
+### 初级回答
+
+- 能为旧交易选择提交时的网络。
+
+### 中级回答
+
+- 能用该网络的浏览器地址构造正确类型的链接。
+
+### 高级回答
+
+- 能处理替换交易、配置缺失和刷新后的跟踪。
+
+## 参考资料
+
+- [viem Chain 的区块浏览器配置](https://viem.sh/docs/chains/introduction)
+- [EIP-3091 区块浏览器常见路径约定](https://eips.ethereum.org/EIPS/eip-3091)

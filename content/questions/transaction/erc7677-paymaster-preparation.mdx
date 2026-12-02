@@ -1,0 +1,88 @@
+---
+id: erc7677-paymaster-preparation
+slug: erc7677-paymaster-preparation
+title: ERC-4337 的估算已通过，为什么赞助仍可能失败？
+summary: 区分 ERC-7677 中用于估算和用于提交的赞助数据，处理操作变化、过期和不可用。
+status: review
+difficulty: advanced
+category: transaction
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-7677, erc-4337, paymaster, bundler, gas-estimation]
+stacks:
+  erc-7677: review
+  entrypoint: v0.7
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 UserOperation 两阶段赞助和签名前变更场景。
+references:
+  - title: ERC-7677 Paymaster Web Service Capability
+    url: https://eips.ethereum.org/EIPS/eip-7677
+  - title: ERC-4337 UserOperation、EntryPoint 与赞助校验
+    url: https://eips.ethereum.org/EIPS/eip-4337
+---
+
+## 题目
+
+一个智能账户兑换页面接入支持 ERC-7677 的赞助服务。页面拿到 `pm_getPaymasterStubData` 后成功估算 gas，就显示「已获赞助」并请求用户签名，之后提交被 bundler 拒绝。另一家服务商用相同接入却可以提交。以 EntryPoint v0.7 为例，你怎样设计流程并定位这个差异？
+
+## 考察目标
+
+- 能解释估算数据、最终赞助数据与用户签名的先后关系。
+- 能区分 `isFinal`、赞助条件变化和 bundler 验证失败。
+- 能给出用户对费用的确认、重新签名及状态恢复路径。
+
+## 30 秒回答
+
+先按目标链、EntryPoint 和待签操作请求 stub，用它参与 gas 估算。只有服务明确标记 `isFinal: true` 时，才能跳过 `pm_getPaymasterData`。通常应先填好估算结果，再请求用于提交的最终数据，随后对完整 UserOperation 签名。赞助拒绝、数据失效或费用承担方改变时，更新界面和请求状态，并在需要时让用户重新确认。
+
+## 深入回答
+
+### 估算与提交使用的数据不同
+
+先构造未签名的 UserOperation，固定发送账户、调用内容、目标链和 EntryPoint。`pm_getPaymasterStubData` 返回用于估算的赞助相关字段，也可以提前拒绝明显不符合规则的操作。EntryPoint v0.7 下该 RPC 必须返回 `paymasterPostOpGasLimit`。估算完成后，将填好相关字段的未签名操作传给 `pm_getPaymasterData`，除非 stub 已声明 `isFinal`。两种服务的表现不同，可能正是这个分支的差异。最终把相应赞助字段写入操作，按账户实现完成签名，再发送给 bundler。
+
+### 操作或资格变化时重新核对
+
+赞助服务可以按操作内容和预算决定是否赞助，链上验证也可能对有效时间设限。收到最终数据后，如果用户更改交易内容、账户、链或费用参数，需要用新操作重新评估赞助字段，并重新生成相关签名。UI 可用「估算中」「待最终赞助」「待签名」「已提交」「执行完成」反馈当前进度。报价过期、规则拒绝、服务超时和用户拒签各自显示原因。若允许用户自付，先重新估算并说明费用，再取得用户确认。
+
+### 从提交记录恢复状态
+
+保存对应链、EntryPoint 和已提交的 `userOpHash`。服务报超时不代表一定没提交，有标识时先按原操作查询，再决定是否重试。估算、赞助或签名成功都不表示链上已经执行。拿到 UserOperation 回执后核对该操作是否成功，并把底层交易哈希用于追溯。如果发生重组或刷新后还未找到执行记录，重新查询原链上的状态。
+
+## 常见错误
+
+- 把 `pm_getPaymasterStubData` 返回的任何数据当作可直接签名提交。
+- 先完成账户签名，再修改已签内容里的赞助参数或费用。
+- 按另一版本的 EntryPoint 字段解码响应。
+- 赞助失败后静默让用户自付，或把 bundler 接收操作写成已执行。
+
+## 面试官追问
+
+1. 为什么 v0.7 需要从赞助服务拿 `paymasterPostOpGasLimit`？
+2. 等待签名期间赞助数据过期，重新准备操作时哪些字段和用户确认需要更新？
+3. 一家服务返回 `isFinal`，另一家要请求两次，测试用例该覆盖什么？
+
+## 评分标准
+
+### 初级回答
+
+- 知道估算结果与最终赞助数据是不同阶段。
+
+### 中级回答
+
+- 能按 `isFinal` 分支处理，准确描述估算、最终数据和签名顺序。
+- 能说明操作变化后为什么需要重新准备，并保留自付确认。
+
+### 高级回答
+
+- 能区分 EntryPoint 版本、赞助限制、过期与 bundler 校验，设计可测试的失败状态。
+- 能从原操作记录恢复，正确处理超时、重组和业务执行失败。
+
+## 参考资料
+
+- [ERC-7677 Paymaster Web Service Capability](https://eips.ethereum.org/EIPS/eip-7677)
+- [ERC-4337 UserOperation、EntryPoint 与赞助校验](https://eips.ethereum.org/EIPS/eip-4337)

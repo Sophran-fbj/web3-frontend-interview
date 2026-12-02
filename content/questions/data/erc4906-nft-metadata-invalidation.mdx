@@ -1,0 +1,90 @@
+---
+id: erc4906-nft-metadata-invalidation
+slug: erc4906-nft-metadata-invalidation
+title: NFT 集合揭晓后，为什么详情页还在显示占位图？
+summary: 使用 ERC-4906 更新事件失效 NFT 元数据缓存，处理同 URI 内容变化、批量刷新和重组。
+status: review
+difficulty: intermediate
+category: data
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-4906, nft, metadata, cache-invalidation, ipfs]
+stacks:
+  erc-721: final
+  erc-4906: final
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 NFT 揭晓后的分层缓存排查和增量刷新场景。
+references:
+  - title: ERC-4906 NFT 元数据更新扩展
+    url: https://eips.ethereum.org/EIPS/eip-4906
+  - title: ERC-721 Metadata 扩展
+    url: https://eips.ethereum.org/EIPS/eip-721
+  - title: IPFS 内容不可变性
+    url: https://docs.ipfs.tech/concepts/immutability/
+---
+
+## 题目
+
+一个 NFT 集合揭晓后，区块浏览器已经能看到 `BatchMetadataUpdate`，但市场列表仍有部分卡片使用占位图。个别 NFT 的 `tokenURI` 前后完全相同。你会从哪些缓存层排查，如何刷新整个区间，同时控制请求量？
+
+## 考察目标
+
+- 区分元数据变化、URI 变化与图片缓存变化。
+- 正确使用 ERC-4906 的单个和区间更新事件。
+- 覆盖旧响应覆盖、断线漏事件和重组后的回源。
+
+## 30 秒回答
+
+`MetadataUpdate` 和 `BatchMetadataUpdate` 提供需要重新读取的 token 范围。先让对应 token 的 URI 与元数据查询失效，再重新验证 JSON 及实际图片资源。相同 HTTP URI 可以返回不同内容，因此要继续检查 CDN、浏览器缓存和响应版本。大批量更新先记录失效区间，优先更新正在展示的卡片，其余按需刷新。断线后补扫事件，出现重组时按规范链重新核对。
+
+## 深入回答
+
+### 事件告诉前端刷新哪些 token
+
+ERC-4906 是 ERC-721 的可选扩展，接口 ID 为 `0x49064906`。实现该标准的集合变更元数据 JSON 时，应按规范发出 `MetadataUpdate` 或 `BatchMetadataUpdate`。事件仅提供 token ID 或一段含首尾的连续范围，具体内容仍要通过 `tokenURI` 和对应资源获取。铸造、销毁及 URI 改变但 JSON 未变时，规范建议省略该更新事件。旧集合可按已知的自定义事件、缓存有效期或手动刷新补充。
+
+### 沿内容路径逐层确认
+
+先按链、集合合约地址、token ID 重新读取 `tokenURI`。如果 HTTP JSON 地址保持不变，检查 API 缓存、CDN 缓存策略与响应验证标识（如 `ETag`），确认读取的是当前版本。如果由项目方管理资源，可在发布时为可变文件提供新的版本地址。JSON 已更新但 `image` 地址仍相同，也要检查图片缓存。IPFS 的 CID 与内容绑定，正常情况下替换内容需要新 CID 或更新可变指针。相同 CID 读取失败时应排查可用性，例如网关状态。
+
+### 让刷新可以恢复且有上限
+
+收到一个覆盖百万 ID 的事件，记录区间或提升集合缓存版本，优先回源当前可见且实际存在的 token，后台分批并限制并发。用缓存版本忽略更新前发出的迟到响应。实时监听配合区块游标补扫，按区块哈希及日志位置做幂等处理。重组后应把受影响记录标为待重查，从当前规范链重新读取；如果 RPC 或资源服务器暂时失败，可保留有时间标记的旧图并提供重试。
+
+## 常见错误
+
+- `tokenURI` 没变就跳过 JSON 与图片缓存检查。
+- 把事件当作所有集合都实现的协议要求，漏掉旧集合的刷新入口。
+- 直接展开整个区间并并发请求每个 ID，或把不存在的 ID 缓存为正常资产。
+- 清了浏览器缓存却忽略 CDN，或者让失效前的迟到响应覆盖新元数据。
+
+## 面试官追问
+
+1. 同一个 JSON URI 返回了新内容，但图片地址未变。怎样定位真正的旧响应？
+2. 收到覆盖百万 ID 的更新事件时，怎样保证用户打开热门页面能优先看到新图？
+3. 监听期间换链，恢复连接后如何避免刷新到另一条链的同名集合？
+
+## 评分标准
+
+### 初级回答
+
+- 能说明 URI 与响应内容可能各自变化，知道更新后需要重新获取元数据。
+
+### 中级回答
+
+- 能按事件范围失效缓存，并分别排查 JSON 和图片。
+- 能处理旧集合、网关不可用和批量刷新限流。
+
+### 高级回答
+
+- 能处理断线补扫、重组、重复日志和迟到响应，并让可见资源优先更新。
+
+## 参考资料
+
+- [ERC-4906 NFT 元数据更新扩展](https://eips.ethereum.org/EIPS/eip-4906)
+- [ERC-721 Metadata 扩展](https://eips.ethereum.org/EIPS/eip-721)
+- [IPFS 内容不可变性](https://docs.ipfs.tech/concepts/immutability/)

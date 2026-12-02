@@ -1,0 +1,71 @@
+---
+id: erc5192-locked-nft-transfer
+slug: erc5192-locked-nft-transfer
+title: "用户明明拥有 NFT，为什么转让按钮应该禁用？"
+summary: "读取 ERC-5192 的锁定状态，区分持有与可转移。"
+status: review
+difficulty: beginner
+category: contract
+questionType: concept
+ecosystems: [evm]
+tags: [erc-5192, nft, soulbound, erc-165]
+stacks:
+  erc-5192: "final"
+  erc-721: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "读取 ERC-5192 的锁定状态，区分持有与可转移。"
+references:
+  - title: "ERC-5192 最小不可转移 NFT 扩展"
+    url: https://eips.ethereum.org/EIPS/eip-5192
+---
+
+## 题目
+
+一个活动凭证作为 NFT 出现在钱包中，`ownerOf` 返回用户地址。转移时合约却回滚，集合文档声称实现了 ERC-5192。前端应该查哪个值？
+
+## 考察目标
+
+- 知道持有权与转移能力可以分开。
+- 能正确读取锁定能力和当前状态。
+
+## 30 秒回答
+
+使用 ERC-165 检查 ERC-5192 的接口 ID `0xb45a3c0e`，再对具体 token ID 调用 `locked(tokenId)`。返回 `true` 的 NFT 按该标准拒绝 ERC-721 转移。
+
+## 深入回答
+
+`ownerOf` 告诉页面当前持有者。`supportsInterface` 用于识别集合是否声明实现锁定接口，`locked` 给出单个 NFT 的当前状态。页面可以在持有人视图显示锁定字段，并在锁定时禁用转移入口。
+
+如果 `locked` 查询失败，分别排查 token 是否存在、合约是否支持、网络是否可用。`locked` 为 `false` 时也要检查常规 ERC-721 权限。监听 `Locked` 和 `Unlocked` 可触发刷新；提交前复核当前值。
+
+## 常见错误
+
+- 只看 `ownerOf` 就显示可转让。
+- 把接口不支持和查询超时都当成已解锁。
+
+## 面试官追问
+
+1. 锁定状态能否只按照整个集合缓存？
+2. 如果有人刚解锁 NFT，怎样避免旧缓存继续禁用按钮？
+
+## 评分标准
+
+### 初级回答
+
+- 能用 `locked(tokenId)` 判断题设 NFT 的显式锁定。
+
+### 中级回答
+
+- 能区分接口能力、单个 token 状态与转移权限。
+
+### 高级回答
+
+- 能说明状态变更和读失败时如何恢复按钮。
+
+## 参考资料
+
+- [ERC-5192 最小不可转移 NFT 扩展](https://eips.ethereum.org/EIPS/eip-5192)

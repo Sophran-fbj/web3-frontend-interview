@@ -1,0 +1,88 @@
+---
+id: erc3009-payment-authorization
+slug: erc3009-payment-authorization
+title: ERC-3009 已签名并且代币已移动，订单为什么仍未支付？
+summary: 区分单次代币转账授权与业务结算，用接收合约、授权状态和事件对账。
+status: review
+difficulty: advanced
+category: signing
+questionType: scenario
+ecosystems: [evm]
+tags: [erc-3009, eip-712, payments, relayer, usdc]
+stacks:
+  erc-3009: draft
+  circle: FiatToken V2 / EIP3009
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增稳定币代签支付的订单归属、授权去重和结算恢复场景。
+references:
+  - title: ERC-3009 基于签名的转账授权草案
+    url: https://eips.ethereum.org/EIPS/eip-3009
+  - title: Circle FiatToken V2 的 EIP3009 实现
+    url: https://github.com/circlefin/stablecoin-evm/blob/master/contracts/v2/EIP3009.sol
+---
+
+## 题目
+
+商户结算页允许用户签署 ERC-3009 结构化数据，由代发服务提交。某个订单的授权状态已变成 `true`，链上看起来也向收款合约转过账，但商户记录仍显示待支付。如何确定出了什么问题？如果订单由收款合约登记，前端和代发服务该怎样配合？
+
+## 考察目标
+
+- 理解转账授权的字段和业务订单信息的绑定边界。
+- 区分转账授权已使用、已取消与业务已结算。
+- 保证重试过程幂等，并对错误的链上结果给出恢复路径。
+
+## 30 秒回答
+
+ERC-3009 签名授权指定付款方、收款方、金额、生效窗口和一次性 nonce。标准签名字段不包含商户订单号。对需要收款合约同步记账的流程，可采用由签名收款方合约调用的 `receiveWithAuthorization`，让代币转移和订单登记在一笔交易内执行。前端区分已签名、已提交与订单已入账，按正确授权事件、资金转移和订单合约结果对账。
+
+## 深入回答
+
+### 先绑定不可混用的订单参数
+
+从可信订单取得链、代币合约、付款方、实际收款合约、原始单位的金额及授权窗口。按目标部署的 EIP-712 域构造签名请求，确认地址、金额、到期时间和代发方式。`nonce` 是每个授权者的一次性标识，不需要与 EOA 发交易的 nonce 连续。系统可把订单关联到链、代币地址、授权者及授权 nonce，限制同一签名用于多个订单。若业务需要由链上机制保证签名与订单号的绑定，应在相应订单协议中额外明确这项约束。
+
+### 让支付与订单记账同成同败
+
+`transferWithAuthorization` 完成代币转移，不能自动触发商户的订单登记。需要合约登记时，应由题设的收款合约在结算入口中校验订单，再调用 `receiveWithAuthorization` 并登记完成；这种方法要求代币调用方等于签名指定的收款方。预检应模拟真正的商户结算入口和代发账户，确保失败时整笔回滚。使用已经部署的支付协议时，以它支持的授权类型和收款合约身份为准。
+
+### 用事件给授权终态归因
+
+在 Circle FiatToken V2 实现里，授权使用和取消都会令 `authorizationState` 返回 `true`，分别有 `AuthorizationUsed` 和 `AuthorizationCanceled` 事件。应按授权者和 nonce 核对正确代币合约的日志，再检查实际资金流和对应订单入账事件或状态。代发接口超时后先查询同一订单及授权的已有提交记录。恢复时用同一订单标识做幂等处理，避免盲目请求新 nonce 和新签名。若授权已经过期、被取消或已发生单独转移，应分别提示，核实原资金去向后再决定恢复路径。链重组后应重新对照规范链上的记录。
+
+## 常见错误
+
+- 签名一完成就显示已支付，或者只看 `authorizationState` 的布尔值。
+- 将钱包交易 nonce 作为多个并发订单的授权流水号。
+- 假设签名自动覆盖订单号，或者忽略支付合约所需的授权类型。
+- 代发响应超时后直接生成另一份未关联旧请求的新授权。
+
+## 面试官追问
+
+1. 两笔订单用同一付款人、代币、收款方和金额，怎样避免签名被两个订单同时记账？
+2. 使用授权的交易确认了，但商户未找到入账事件，下一步先查什么？
+3. 代发服务超时，用户刷新页面后已临近过期。如何提示和处理？
+
+## 评分标准
+
+### 初级回答
+
+- 知道签名只是一次授权，能够区分签名、上链与商户确认。
+
+### 中级回答
+
+- 能核对域、金额、有效期和 nonce，并解释为什么需要实际的收款合约参与登记。
+- 能分别识别已使用、已取消和订单待入账。
+
+### 高级回答
+
+- 能区分订单与签名里的字段，说明订单绑定在哪一层保证。
+- 能设计幂等代发及异常对账，覆盖超时、单独转移和重组后的状态恢复。
+
+## 参考资料
+
+- [ERC-3009 基于签名的转账授权草案](https://eips.ethereum.org/EIPS/eip-3009)
+- [Circle FiatToken V2 的 EIP3009 实现](https://github.com/circlefin/stablecoin-evm/blob/master/contracts/v2/EIP3009.sol)

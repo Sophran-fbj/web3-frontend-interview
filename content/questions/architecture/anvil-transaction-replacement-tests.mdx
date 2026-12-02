@@ -1,0 +1,91 @@
+---
+id: anvil-transaction-replacement-tests
+slug: anvil-transaction-replacement-tests
+title: 怎样在本地链稳定测试交易待打包、加速和取消？
+summary: 用可控出块搭建交易替换回归测试，并核对页面状态、最终哈希和链上余额。
+status: review
+difficulty: intermediate
+category: architecture
+questionType: system-design
+ecosystems: [evm]
+tags: [anvil, viem, testing, transaction-replacement, automine]
+stacks:
+  foundry: Anvil 手动出块模式
+  viem: 2.x Test Client / waitForTransactionReceipt
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增确定性测试交易待打包、替换和结果恢复的场景。
+references:
+  - title: Anvil 命令选项中的手动出块
+    url: https://www.getfoundry.sh/reference/anvil/anvil
+  - title: viem Test Client 的手动挖块
+    url: https://viem.sh/docs/actions/test/mine
+  - title: viem 回执等待及交易替换通知
+    url: https://viem.sh/docs/actions/public/waitForTransactionReceipt
+---
+
+## 题目
+
+一个钱包面板在本地测试里，交易一发送就进入成功状态。线上用户加速或取消后，界面却仍盯着原哈希。团队用固定延时等待打包，测试经常随机失败。你会怎样用本地 Anvil 和前端测试替身把待打包、加速、取消、拒签分别验证清楚？
+
+## 考察目标
+
+- 能手动控制测试链出块和待打包状态。
+- 能区分加价替换、取消和另一笔业务请求。
+- 能设计由可观察状态驱动的断言及测试隔离。
+
+## 30 秒回答
+
+在独立 Anvil 实例关闭自动出块，用有测试资金的账户提交交易。确认前端已经显示待打包，再提交同账户同 nonce 且满足节点加价要求的替换交易，手动出块。通过实际回执检查页面是否切换哈希，并按最终交易区分原意图完成、取消与已改为另一业务。拒签用钱包适配层的测试替身验证，断言没有流入待打包。
+
+## 深入回答
+
+### 明确谁推进状态
+
+每个回归用例使用隔离的本地链或明确恢复的初始状态。可以用 Anvil 的 `--no-mining` 启动手动模式，先提交，再依据哈希或 RPC 查询等待待打包状态已出现。随后由测试调用 viem Test Client 的 `mine` 推进链。等待的是可观察条件，例如原交易可查询且回执仍为空，或替换交易已接收。超时用来报失败，固定睡眠不负责推动状态。
+
+### 分别核对交易意图和执行
+
+加速用例保持同一发送者、nonce、目标、金额和 calldata，仅调整符合本地节点要求的费用。取消用例在同一 nonce 位置提交不执行原业务的替代交易，例如测试账户向自己转零。还可加一个改为其他收款人的用例，防止把任何替换误认成加速。手动出块后检查替换通知和最终回执，核对收款账户的实际余额变化。等待器应保留足够的原交易上下文，覆盖刷新后原哈希在节点上已不可查的情况；支持的恢复策略按实际 RPC 与 viem 版本验证。
+
+### 给链外失败安排不同层次的测试
+
+钱包拒签、RPC 超时和旧响应迟到可在应用边界用测试替身稳定触发。断言拒签后没有哈希，不启动回执等待；超时保留已知哈希，恢复后重新核对。可用本地快照回退模拟确认依据被撤回时的界面恢复，并说明它没有覆盖真实多节点重组的传播顺序。并发运行时避免共享测试链、账户待处理队列和固定端口。
+
+## 常见错误
+
+- 不关自动出块，在测试里直接等待一个很难观察到的待打包窗口。
+- 提交不同 nonce 的交易，结果把它当成加速或取消。
+- 只断言替换回执成功，忽略实际发送的调用和收款变化。
+- 用固定睡眠等待节点，或所有测试共用一个待处理交易队列。
+
+## 面试官追问
+
+1. 钱包显示已取消，但替换交易回执的 `status` 是成功。测试应该断言什么？
+2. 应用打开时替换已经上链，原哈希查不到。你会怎样验证恢复逻辑？
+3. 哪些异常应该由真实本地链驱动，哪些由钱包或 RPC 测试替身更稳定？
+
+## 评分标准
+
+### 初级回答
+
+- 知道可以关闭自动出块，主动控制交易进入区块的时机。
+
+### 中级回答
+
+- 能搭建同 nonce 替换用例，检查真实回执、实际交易内容和应用状态。
+- 能用替身稳定验证拒签与 RPC 异常，避免固定延时依赖。
+
+### 高级回答
+
+- 能覆盖刷新恢复、已丢失原哈希和已确认状态被撤回，并说明本地链复现的范围。
+- 能隔离并行的回归用例，并让断言直接反映用户交易意图和链上结果。
+
+## 参考资料
+
+- [Anvil 命令选项中的手动出块](https://www.getfoundry.sh/reference/anvil/anvil)
+- [viem Test Client 的手动挖块](https://viem.sh/docs/actions/test/mine)
+- [viem 回执等待及交易替换通知](https://viem.sh/docs/actions/public/waitForTransactionReceipt)

@@ -1,0 +1,74 @@
+---
+id: native-vs-erc20-balance-reads
+slug: native-vs-erc20-balance-reads
+title: "钱包里有 USDC，为什么 eth_getBalance 却显示零？"
+summary: "选择正确的 RPC 与合约接口读取原生币和 ERC-20 余额。"
+status: review
+difficulty: beginner
+category: data
+questionType: comparison
+ecosystems: [evm]
+tags: [eth-getbalance, erc-20, balance-of, rpc]
+stacks:
+  ethereum: "Execution JSON-RPC"
+  erc-20: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "选择正确的 RPC 与合约接口读取原生币和 ERC-20 余额。"
+references:
+  - title: "以太坊 JSON-RPC 的 eth_getBalance"
+    url: https://ethereum.org/developers/docs/apis/json-rpc/#eth_getbalance
+  - title: "ERC-20 的 balanceOf 和 decimals"
+    url: https://eips.ethereum.org/EIPS/eip-20
+---
+
+## 题目
+
+以太坊主网的一个地址有 USDC。资产页调用 `eth_getBalance(address, "latest")` 却得到 `0x0`，于是显示「账户没有资产」。这个调用实际查了什么？
+
+## 考察目标
+
+- 区分账户原生币余额与代币合约记账。
+- 将查询绑定到正确网络和资产。
+
+## 30 秒回答
+
+以太坊上的 `eth_getBalance` 返回该账户的 ETH 余额，单位是 wei。查询 USDC 应在以太坊对应的 USDC 合约调用 `balanceOf(address)`，然后用该代币的小数位格式化。ETH 为零只说明该地址没有 ETH。
+
+## 深入回答
+
+读取代币先确定链和合约地址。把持有人地址当作 `balanceOf` 的参数，读取的是该合约记录的原始整数。代币的 `decimals` 是显示口径，RPC 失败或精度未知时，应给该资产单独展示状态。
+
+资产列表可合并渲染多种余额。缓存键至少区分链、资产和账户，以防换链或换目标合约时沿用旧读数。
+
+## 常见错误
+
+- 把代币地址传给 `eth_getBalance` 来查用户的代币。
+- 用 ETH 的 18 位精度格式化所有代币。
+
+## 面试官追问
+
+1. 怎样对同一地址分别显示 ETH 和 USDC？
+2. 切换目标网络后，哪些查询参数需要改变？
+
+## 评分标准
+
+### 初级回答
+
+- 能正确指出两种余额的查询来源。
+
+### 中级回答
+
+- 能核对网络、代币地址与显示精度。
+
+### 高级回答
+
+- 能在切换链和部分读失败时保持各资产状态准确。
+
+## 参考资料
+
+- [以太坊 JSON-RPC 的 eth_getBalance](https://ethereum.org/developers/docs/apis/json-rpc/#eth_getbalance)
+- [ERC-20 的 balanceOf 和 decimals](https://eips.ethereum.org/EIPS/eip-20)

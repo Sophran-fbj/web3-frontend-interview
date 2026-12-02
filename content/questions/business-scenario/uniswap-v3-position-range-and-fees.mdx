@@ -1,0 +1,93 @@
+---
+id: uniswap-v3-position-range-and-fees
+slug: uniswap-v3-position-range-and-fees
+title: Uniswap v3 头寸出区间后，为什么还能领取费用？
+summary: 用头寸和池状态解释区间、本金构成与可领取金额，并核对领取前后的链上数据。
+status: review
+difficulty: advanced
+category: business-scenario
+questionType: debugging
+ecosystems: [evm]
+tags: [uniswap-v3, concentrated-liquidity, tick, lp-fees]
+stacks:
+  uniswap: v3 Core / NonfungiblePositionManager
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增集中流动性头寸的区间边界、费用读数与领取对账场景。
+references:
+  - title: Uniswap 集中流动性说明
+    url: https://developers.uniswap.org/docs/get-started/concepts/liquidity-providers/concentrated-liquidity
+  - title: Uniswap v3 Core 池合约源码
+    url: https://github.com/Uniswap/v3-core/blob/main/contracts/UniswapV3Pool.sol
+  - title: Uniswap v3 NonfungiblePositionManager 源码
+    url: https://github.com/Uniswap/v3-periphery/blob/main/contracts/NonfungiblePositionManager.sol
+  - title: Uniswap v3 费用领取指南
+    url: https://developers.uniswap.org/docs/protocols/v3/guides/managing-liquidity/collect-fees
+---
+
+## 题目
+
+一个 Uniswap v3 头寸页面看到市场价格超过用户设定的上界，就把「可领费用」清成零。链上实际执行 `collect` 时，用户仍收到两种代币。另一些头寸的 `tokensOwed0` 和 `tokensOwed1` 在活跃交易期间仍显示零。你会怎样修正页面读数和领取流程？
+
+## 考察目标
+
+- 区分当前活跃区间、头寸本金构成与已累积的可领取金额。
+- 正确使用链上 token 顺序、当前 tick 和区间边界。
+- 解释 `tokensOwed` 的更新方式，并设计领取预演与对账。
+
+## 30 秒回答
+
+出区间表示当前流动性不参与区间内兑换，之前累积的费用仍可领取。用头寸的下界、上界和同一池的当前 tick 判断活跃状态，价格展示才做精度换算和方向反转。`positions` 里的 `tokensOwed` 是已经记账的待收金额，可能还没计入上次更新后产生的费用，也可能包含减仓后待收的本金。领取前按当前权限模拟 `collect`，到账后用实际转移和最新数据对账。
+
+## 深入回答
+
+### 用池的原始 tick 判定区间
+
+从头寸管理合约读取 token0、token1、费率档、上下界与流动性，再定位同链对应的池，读取 `slot0.tick`。当流动性大于零且当前 tick 满足 `tickLower <= tick < tickUpper`，头寸处于活跃区间。低于下界时本金为 token0，高于或位于上界时本金为 token1，区间内通常为两种资产。边界判断直接使用池记录的 tick。用户界面可能显示相反报价方向，换算时结合两种代币的精度，反向展示时上下界顺序也会交换。
+
+### 区分账面金额与本次可领金额
+
+`NonfungiblePositionManager` 在改变或领取头寸时更新费用。仅查询 `positions(tokenId)` 看到的 `tokensOwed` 可能低于当下可领值。`collect` 对仍有流动性的头寸会更新费用增长并纳入本次计算。它也能领取 `decreaseLiquidity` 记入待领取余额的本金。若 UI 要单列「未领费用」与「待领本金」，需有能区分两者的历史记账或索引依据。只有合并读数时，用「可领取代币」表达。
+
+### 对齐读取、预演与实际执行
+
+列表展示可把相关读数固定在同一区块并标注更新时间。点开领取页时，用当前有权限的账户、实际收款地址与本次领取上限模拟 `collect`，把返回金额作为该状态下的估计。RPC 不可用时显示暂时无法估算。签名之前的状态可能变化，例如头寸已转手或别处先完成领取。钱包拒绝后保留原记录；交易执行或替换后按实际回执和资产转移刷新头寸，收到回滚或重组信号时重新核对。
+
+## 常见错误
+
+- 用反向报价的四舍五入结果判断头寸是否在区间。
+- 当前不活跃就清空历史可领取金额。
+- 把全部 `tokensOwed` 或 `collect` 结果都标成手续费收益。
+- 忽略头寸转让、并发领取和减仓时留下的待收本金。
+
+## 面试官追问
+
+1. 当前 tick 恰好是下界或上界时，分别怎样判定和展示？
+2. 流动性已经减到零，是否还能发起领取？怎样判断？
+3. 列表采用索引器数据，领取页面采用 RPC 预演，如何向用户解释两个读数不一致？
+
+## 评分标准
+
+### 初级回答
+
+- 能说明头寸出区间时，仍可能有此前累积的金额可领取。
+
+### 中级回答
+
+- 能正确处理 tick 边界、代币顺序和计价精度。
+- 知道 `tokensOwed` 可能有延迟且可能包含本金，能说明预演和刷新时机。
+
+### 高级回答
+
+- 能结合链上读取、历史记账和执行结果解释不同金额口径。
+- 能处理多池数据一致性、头寸转让、并发领取和重组，给出可核对的到账依据。
+
+## 参考资料
+
+- [Uniswap 集中流动性说明](https://developers.uniswap.org/docs/get-started/concepts/liquidity-providers/concentrated-liquidity)
+- [Uniswap v3 Core 池合约源码](https://github.com/Uniswap/v3-core/blob/main/contracts/UniswapV3Pool.sol)
+- [Uniswap v3 NonfungiblePositionManager 源码](https://github.com/Uniswap/v3-periphery/blob/main/contracts/NonfungiblePositionManager.sol)
+- [Uniswap v3 费用领取指南](https://developers.uniswap.org/docs/protocols/v3/guides/managing-liquidity/collect-fees)

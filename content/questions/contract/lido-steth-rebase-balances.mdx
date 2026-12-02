@@ -1,0 +1,90 @@
+---
+id: lido-steth-rebase-balances
+slug: lido-steth-rebase-balances
+title: stETH 没有转账，为什么钱包余额会变化？
+summary: 用份额记账解释 stETH 重基与 wstETH 折算，设计资产页刷新和金额对账。
+status: review
+difficulty: intermediate
+category: contract
+questionType: debugging
+ecosystems: [evm]
+tags: [lido, steth, wsteth, rebase, shares]
+stacks:
+  lido: Ethereum stETH / wstETH 合约接口
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增重基余额、份额与封装资产的读数场景。
+references:
+  - title: Lido 代币集成指南的份额、舍入与钱包余额
+    url: https://docs.lido.fi/guides/lido-tokens-integration-guide/
+  - title: Lido stETH 合约的重基与份额接口
+    url: https://docs.lido.fi/contracts/lido/
+  - title: Lido wstETH 折算与封装接口
+    url: https://docs.lido.fi/contracts/wsteth/
+---
+
+## 题目
+
+资产页通过汇总 ERC-20 `Transfer` 日志来展示余额。用户说钱包里的 stETH 数量变了，你们页面仍是旧值；另一位用户持有 wstETH，代币数量没变，但钱包显示其对应的 stETH 数量变了。你会怎样调整余额计算、刷新策略和转账确认页？题目限定 Ethereum 上的 Lido 资产。
+
+## 考察目标
+
+- 区分 stETH 代币数量、Lido 份额与 wstETH 代币数量。
+- 能说明余额变化何时没有账户级转账日志。
+- 能处理份额换算、整数舍入、历史对账和 RPC 读取失败。
+
+## 30 秒回答
+
+stETH 的 `balanceOf` 由账户份额和协议的当前折算关系得到。重基会改变每份对应的 stETH 数量，可以没有该账户的 `Transfer` 日志。wstETH 在没有转账和封装等动作时数量不因重基改变，变化的是每枚 wstETH 折算的 stETH。资产页应从链上读余额和折算结果，并单独标注代币数量、折算值和市场估值。
+
+## 深入回答
+
+### 三类读数分开处理
+
+直接显示 stETH 时使用 `balanceOf`。需要基于份额进行业务核算时读 `sharesOf`，再用 `getPooledEthByShares` 按目标区块折算。读取持有的 wstETH 用其自身 `balanceOf`，用 `getStETHByWstETH(amount)` 计算对应数量。这是合约的资产换算口径，美元估值和市场可成交数量需要独立来源。读取份额、余额及折算率用于同一张快照时，尽量固定同一区块。
+
+### 让余额快照在重基后失效
+
+账户级转账日志适合提供交易记录，不能单独重建重基资产的当前余额。可以在页面回到前台、用户刷新或观测到协议重基后重新读取。若要给历史活动标注「重基变化」，应核对前后两个区块的余额和份额，结合这段期间的实际转移，避免把余额变化全部归因于收入。RPC 失败时保留带时间的旧快照并提示待更新，避免显示零余额。
+
+### 接近全额转出时处理舍入
+
+stETH 数量转换成份额使用整数计算，普通转账后可能留下少量精度尾差。用原始整数保存余额和输入，并在人类可读层格式化。提交前明确页面承诺的是转账的 stETH 单位还是协议直接支持的份额单位。若业务和合约支持按份额转移，可以按份额发起；确认页仍应向用户展示当前 stETH 估计值。最终按真实回执和相关余额变化对账。用户拒签、交易被替换或重组时，重新查询当前头寸。
+
+## 常见错误
+
+- 按 `Transfer` 日志累加 stETH 余额，漏掉重基。
+- 因 wstETH 数量不变就宣称它对应的 stETH 数量不变。
+- 把协议折算率当作实时可成交的市场价格。
+- 用浮点数修补金额，或把「全额」后留下的尾差一律当作转账失败。
+
+## 面试官追问
+
+1. 如何把同一区块的 stETH 数量、wstETH 数量和折算值读给用户？
+2. 只有钱包余额改变，怎样判断是转账还是重基？
+3. 用户选择转出全部 stETH 时，页面怎样说明份额取整带来的极小余额？
+
+## 评分标准
+
+### 初级回答
+
+- 能解释为何没有账户转账日志也可能出现 stETH 余额变化。
+
+### 中级回答
+
+- 能用份额、余额和 wstETH 折算接口提供正确的显示数据。
+- 能选择合适的刷新时机并处理整数舍入和查询失败。
+
+### 高级回答
+
+- 能用同区块快照和历史事件区分份额变化与折算变化。
+- 能说明全额转账的承诺边界，按实际执行和链上状态对账。
+
+## 参考资料
+
+- [Lido 代币集成指南的份额、舍入与钱包余额](https://docs.lido.fi/guides/lido-tokens-integration-guide/)
+- [Lido stETH 合约的重基与份额接口](https://docs.lido.fi/contracts/lido/)
+- [Lido wstETH 折算与封装接口](https://docs.lido.fi/contracts/wsteth/)

@@ -1,0 +1,95 @@
+---
+id: governor-voting-power-snapshot
+slug: governor-voting-power-snapshot
+title: 钱包持有治理代币，为什么当前提案的投票权是零？
+summary: 结合治理委托、提案快照和合约时钟，解释当前余额与可投票权重的差异。
+status: review
+difficulty: intermediate
+category: business-scenario
+questionType: debugging
+ecosystems: [evm]
+tags: [governance, governor, delegation, erc-5805, erc-6372]
+stacks:
+  openzeppelin: Contracts 5.4 / GovernorVotes / GovernorCountingSimple
+  erc-5805: review
+  erc-6372: review
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增链上治理的提案投票权排查场景。
+references:
+  - title: OpenZeppelin Contracts 5.x 链上治理指南
+    url: https://docs.openzeppelin.com/contracts/5.x/governance
+  - title: OpenZeppelin Governor v5.4.0 源码
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/governance/Governor.sol
+  - title: ERC-5805 投票权委托与历史检查点
+    url: https://eips.ethereum.org/EIPS/eip-5805
+  - title: ERC-6372 合约时钟
+    url: https://eips.ethereum.org/EIPS/eip-6372
+---
+
+## 题目
+
+治理页面显示用户有 500 枚代币，但一项正在投票的提案显示他的权重为零。他刚完成给自己的委托，当前投票权已变成 500。另一条链上同样的页面还把提案截止时间显示到了几十年前。以 OpenZeppelin 5.4 的 `GovernorVotes` 和 `GovernorCountingSimple` 为例，你会如何排查并修正界面？
+
+## 考察目标
+
+- 区分代币余额、当前委托权重和单个提案的快照权重。
+- 识别合约使用的区块高度或时间戳时钟。
+- 处理预查询回滚、委托拒签和投票后的状态确认。
+
+## 30 秒回答
+
+`balanceOf` 是代币余额，当前 `getVotes` 反映现时委托产生的投票权。提案使用 `proposalSnapshot` 时点的历史投票权，所以在快照过去后自委托通常只影响后续提案。读取 Governor 的 `clock()`、`CLOCK_MODE()` 和 `state(proposalId)`，确认快照已过后，通过 Governor 的 `getVotes(account, snapshot)` 查该提案的权重。截止字段按合约时钟解释，区块高度应显示为区块号，时间换算只能估算。
+
+## 深入回答
+
+### 让三种数值各自有来源
+
+比如用户持有 500 枚代币，快照时未委托任何人，自委托交易在快照之后才确认。此时余额和当前投票权均可显示 500，本提案权重仍为零。反过来，余额为零的代表也可能因为他人的委托，在提案快照时拥有投票权。页面应分别显示当前代币余额、当前委托投票权和本提案快照权重，并提示当前委托何时能影响提案。
+
+### 按 Governor 时钟读快照和截止时间
+
+从 Governor 读取 `proposalSnapshot`、`proposalDeadline` 和 `state`。`CLOCK_MODE()` 表示时钟类型，例如 `mode=blocknumber&from=default` 或 `mode=timestamp`。对当前时点或未来时点查历史权重可能回滚。OpenZeppelin 5.4 的基础 Governor 在时钟等于快照时仍处于 Pending，可等 `clock()` 超过快照再请求历史权重。时间戳模式按秒转换显示，区块模式保留目标区块号，可给近似剩余时间。若页面还展示排队执行的 ETA，应另查执行器的时钟口径。
+
+### 按提案状态控制操作入口
+
+结合 `state`、`hasVoted` 和本提案快照权重决定给用户什么提示。RPC 不可用时显示「投票权待核实」，避免用零覆盖已有状态；新账户、换链或切提案时按链、Governor、提案和账户隔离查询。提交前用正确账户和链复核，用户拒签可重新发起。提交之后按规范链回执与 `VoteCast` 核对投票人、提案及权重，再刷新当前票数和 `hasVoted`。若回执被重组或交易被替换，恢复到链上查到的状态。
+
+## 常见错误
+
+- 直接用当前代币余额或当前投票权决定旧提案权重。
+- 在时钟刚等于快照时把历史查询回滚当成零票。
+- 用固定出块时间计算确定的截止时间，或将区块高度作为 Unix 时间戳。
+- 钱包弹窗结束后立刻把用户提交的选项写成已投票。
+
+## 面试官追问
+
+1. 一个账户自己没有代币，却能为提案投票。你会核对哪些字段？
+2. 用户在快照区块中完成自委托，怎样判定对本提案是否有效？
+3. 读取到投票权和提案状态后，钱包签名期间截止时间过去了，页面怎样解释并恢复？
+
+## 评分标准
+
+### 初级回答
+
+- 知道持币、委托和投票是不同动作，能解释当前余额和投票权可以不同。
+
+### 中级回答
+
+- 能用 `proposalSnapshot` 读取历史权重，并正确解释合约时钟与边界。
+- 能区分待核实、未开始、无权重和已投票。
+
+### 高级回答
+
+- 能用同一提案的链上读数和实际事件复核状态，覆盖账户切换、交易替换和重组。
+- 能解释区块时钟估算的局限，以及执行器与投票时钟可能不同的场景。
+
+## 参考资料
+
+- [OpenZeppelin Contracts 5.x 链上治理指南](https://docs.openzeppelin.com/contracts/5.x/governance)
+- [OpenZeppelin Governor v5.4.0 源码](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/governance/Governor.sol)
+- [ERC-5805 投票权委托与历史检查点](https://eips.ethereum.org/EIPS/eip-5805)
+- [ERC-6372 合约时钟](https://eips.ethereum.org/EIPS/eip-6372)

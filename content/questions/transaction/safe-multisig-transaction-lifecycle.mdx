@@ -1,0 +1,92 @@
+---
+id: safe-multisig-transaction-lifecycle
+slug: safe-multisig-transaction-lifecycle
+title: Safe 多签已集齐签名，为什么转账仍未完成？
+summary: 区分多签提案、确认与链上执行，处理 Safe nonce 冲突、队列滞后及内部执行失败。
+status: review
+difficulty: advanced
+category: transaction
+questionType: debugging
+ecosystems: [evm]
+tags: [safe, multisig, nonce, receipt, transaction-queue]
+stacks:
+  safe: Smart Account v1.4.1 / Safe Queue Service API v1
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 Safe 多签提案冲突及执行结果核对场景。
+references:
+  - title: Safe Queue Service API 参考
+    url: https://docs.safe.global/core-api/safe-queue-service-reference
+  - title: Safe 链上索引与链下签名收集
+    url: https://docs.safe.global/core-api/api-safe-transaction-service
+  - title: Safe Smart Account v1.4.1 的 Safe.sol 源码
+    url: https://github.com/safe-fndn/safe-smart-account/blob/v1.4.1/contracts/Safe.sol
+---
+
+## 题目
+
+一笔 Safe 金库转账在队列里显示「2/2 已签名」，用户却还没收到钱。同一 Safe 里还有另一个使用相同 nonce 的提案。一位同事只要看到链上回执成功，就把当前提案标成已转账。你会如何拆分这些状态，并判断哪一笔才真的执行成功？
+
+## 考察目标
+
+- 区分 Safe 提案哈希和实际广播的链上交易哈希。
+- 核对当前签名门槛、Safe nonce 和同 nonce 竞争。
+- 从链上回执分辨外层交易结果和 Safe 内部调用结果。
+
+## 30 秒回答
+
+用 `safeTxHash` 跟踪提案和链下签名。集齐有效签名后，仍需有人向链上提交 Safe 的 `execTransaction` 调用。执行前检查 Safe 当前的 nonce、所有者和门槛。实际执行交易用另一个链上交易哈希查询回执，再匹配该 Safe 发出的 `ExecutionSuccess` 或 `ExecutionFailure` 及对应 `safeTxHash`，用表明转账结果的记录确认资金去向。
+
+## 深入回答
+
+### 提案身份和签名状态
+
+`safeTxHash` 是绑定到该链与 Safe 的 EIP-712 交易哈希，包含 Safe 交易参数和 Safe nonce。队列服务用于收集链下签名，提案可先于链上交易存在。签名前根据提案参数重新核对哈希，展示目标、金额、方法及 Safe nonce。对当前所有者的有效签名去重，按链上的当前门槛评估，并在执行前模拟。队列查不到提案或暂时超时时，可以按原哈希重查，提示服务状态待核实。
+
+### 同 Safe nonce 的提案会竞争
+
+Safe nonce 由 Safe 合约维护，与提交外层交易账户的 nonce 分开。两个提案可以使用同一 Safe nonce，但目标、金额等参数不同会得到不同哈希。一个提案成功消耗当前 Safe nonce 后，另一个提案原来的签名无法直接用于后续 nonce。先看链上当前 nonce 和执行事件，确认本提案是否被执行，或它的 nonce 已被其他提案占用。若用户仍要执行原业务，需用当前状态重建提案并重新收集签名。
+
+### 区分三种结束结果
+
+在 Safe v1.4.1，`execTransaction` 的内部调用失败后，在某些参数下会发出 `ExecutionFailure` 并保留外层交易，已递增的 Safe nonce 也会被保留。在另一些条件下整个交易回滚。页面应区分「外层交易回滚」「外层成功但 Safe 执行失败」和「Safe 执行成功」，成功转账还需核对对应的资产转移。事件按 Safe 合约地址与 `safeTxHash` 匹配，避免把同 nonce 的另一笔误认作当前提案。
+
+用户拒绝执行签名时可保留原提案。外层交易被钱包替换时，核对替换交易实际发送的调用和回执。链重组或队列延迟时，以规范链事件和当前 nonce 重建状态，暂时无法验证就维持待核实。
+
+## 常见错误
+
+- 用 `safeTxHash` 直接查询链上交易回执。
+- 把签名数量达标当作已执行，或依赖队列旧数据判断签名者资格。
+- 将普通钱包加速交易的 nonce 和 Safe 队列的 nonce 混为一谈。
+- 单看回执 `status` 就宣布转账完成。
+
+## 面试官追问
+
+1. 达到两签后，一个签名者被移除。执行按钮如何更新，最终由谁检查权限？
+2. Safe nonce 已经增长，但原提案没有匹配的执行事件。怎样排查同 nonce 的另一笔？
+3. 回执成功但日志是 `ExecutionFailure` 时，原签名还能复用吗？该核对什么？
+
+## 评分标准
+
+### 初级回答
+
+- 能区分多人确认和链上执行，知道应分别追踪两个哈希。
+
+### 中级回答
+
+- 能读取当前所有者、门槛和 Safe nonce，解释同 nonce 提案为何会竞争。
+- 能根据指定 Safe 的执行事件区分内部执行成功与失败。
+
+### 高级回答
+
+- 能处理内部执行失败仍消耗 nonce、外层回滚和重建签名的差异。
+- 能在队列滞后、广播替换或重组时从链上恢复可核对的用户状态。
+
+## 参考资料
+
+- [Safe Queue Service API 参考](https://docs.safe.global/core-api/safe-queue-service-reference)
+- [Safe 链上索引与链下签名收集](https://docs.safe.global/core-api/api-safe-transaction-service)
+- [Safe Smart Account v1.4.1 的 Safe.sol 源码](https://github.com/safe-fndn/safe-smart-account/blob/v1.4.1/contracts/Safe.sol)

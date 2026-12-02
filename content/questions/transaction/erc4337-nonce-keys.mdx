@@ -1,0 +1,88 @@
+---
+id: erc4337-nonce-keys
+slug: erc4337-nonce-keys
+title: 两个 ERC-4337 操作同时发送，为什么会撞 nonce？
+summary: 用 EntryPoint 的 nonce key 与 sequence 解释并发冲突，区分账户策略、代发规则和页面恢复。
+status: review
+difficulty: advanced
+category: transaction
+questionType: debugging
+ecosystems: [evm]
+tags: [erc-4337, nonce, entrypoint, user-operation, concurrency]
+stacks:
+  erc-4337: final
+  entrypoint: v0.7 NonceManager
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增智能账户 nonce 键、同键冲突与多端恢复场景。
+references:
+  - title: ERC-4337 的半抽象 nonce 与 bundler 校验规则
+    url: https://eips.ethereum.org/EIPS/eip-4337
+  - title: EntryPoint v0.7 的 NonceManager
+    url: https://raw.githubusercontent.com/eth-infinitism/account-abstraction/v0.7.0/contracts/core/NonceManager.sol
+---
+
+## 题目
+
+用户在两个标签页同时通过一个 ERC-4337 账户提交操作。两边都用 `getNonce(sender, 0)` 构造了 UserOperation，结果其中一个被 bundler 拒绝。团队打算让每个操作选一个新 key，还想让第二个操作依赖第一个操作先完成。你会如何解释冲突，并设计正确的提交和恢复逻辑？
+
+## 考察目标
+
+- 能解释 256 位 UserOperation nonce 的 key 和 sequence。
+- 区分 EntryPoint 顺序、账户验证规则、bundler 策略与业务依赖。
+- 能处理同键竞争、重复提交和操作执行失败后的恢复。
+
+## 30 秒回答
+
+`getNonce(sender, key)` 返回高 192 位为 key、低 64 位为 sequence 的完整 nonce。两个标签页可能读到同一键的同一序号，无法都按原请求执行。不同 key 各自计数，但能否并发仍取决于账户和 bundler，跨 key 也没有业务顺序保证。对有前后依赖的操作，应等待第一步成功后再构造第二步，或使用支持所需原子性的账户批量调用。
+
+## 深入回答
+
+### 分开读取和调度的边界
+
+从目标链上正确的 EntryPoint 读取完整 nonce，按 `bigint` 原样进入 UserOperation。以 key 为 2、sequence 为 3 为例，组合值是 `(2n << 64n) | 3n`。一个从未用过的 key 初始序号为零，key 为 2 的下一序号不会因为 key 为 0 的操作前进而变化。EOA 的 `eth_getTransactionCount` 查询和 bundler 外层交易的 nonce 属于其他上下文。
+
+### 按实际支持的 key 管理队列
+
+账户可在验证逻辑里限制哪些操作使用哪些 key，有的账户只接受默认 key。研究部署或 SDK 支持后，再按链、EntryPoint、账户和 key 划分本地待提交记录。对同一键的并发签名请求做协调；多标签页应识别重复业务意图，而非靠浏览器分配链上序号。即使账户接受多个 key，bundler 的待处理策略也可能限制同一账户的并发数。独立 key 仍可能作用于相同的余额或合约状态。
+
+### 用业务结果恢复下一步
+
+若两个操作都占了同一 nonce，先查先前提交的 `userOpHash`、EntryPoint 当前序号与 bundler 的操作状态，再决定是继续等、按支持的规则替换，还是重建并重新签名。Bundler 的暂时拒绝、用户拒签、执行失败和交易重组各有不同后果。已被 EntryPoint 纳入并消耗序号的操作，即使内部业务执行失败，也应按最新链上序号准备后续请求。有业务依赖时，核对第一步执行结果，而非仅看序号已前进。
+
+## 常见错误
+
+- 只用一个 EOA nonce 跟踪所有 UserOperation。
+- 把 `getNonce(sender, key)` 的返回值误当作低 64 位，再将 key 拼一次。
+- 为每个任务随机选一个 key，默认账户和 bundler 都支持。
+- 根据序号增加就判断依赖操作成功，或超时后自动签一笔相同业务。
+
+## 面试官追问
+
+1. 一个标签页拿着旧序号的签名，另一个标签页已经执行了同一键上的请求。如何恢复？
+2. 一个 nonce 已被消耗，怎样分辨对应的业务动作成功或者失败？
+3. 为什么「授权」与依赖它的「兑换」即使用不同 key，也需要明确编排？
+
+## 评分标准
+
+### 初级回答
+
+- 知道应向 EntryPoint 按账户和 key 查询 nonce，并能解释两次操作为什么会冲突。
+
+### 中级回答
+
+- 能说明 key 与 sequence 如何组成，知道签名前和失败后何时刷新序号。
+- 能根据账户和 bundler 的能力管理等待与并发状态。
+
+### 高级回答
+
+- 能区分链上序号、UserOperation 状态和业务结果，并设计跨页面幂等恢复。
+- 能在不同 key 之间明确处理业务依赖、提交替换与重组。
+
+## 参考资料
+
+- [ERC-4337 的半抽象 nonce 与 bundler 校验规则](https://eips.ethereum.org/EIPS/eip-4337)
+- [EntryPoint v0.7 的 NonceManager](https://raw.githubusercontent.com/eth-infinitism/account-abstraction/v0.7.0/contracts/core/NonceManager.sol)

@@ -1,0 +1,94 @@
+---
+id: seaport-partial-fill
+slug: seaport-partial-fill
+title: Seaport 订单只成交了一部分，页面怎样计算还能买几件？
+summary: 解释部分成交比例的真实含义，并用签名参数、当前订单状态和实际转移核对数量与支付。
+status: review
+difficulty: advanced
+category: business-scenario
+questionType: scenario
+ecosystems: [evm]
+tags: [seaport, nft-marketplace, partial-fill, erc-1155]
+stacks:
+  seaport: 1.6 / fulfillAdvancedOrder
+  erc-1155: final
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增订单部分成交、整除限制与并发成交场景。
+references:
+  - title: Seaport 合约接口与订单状态
+    url: https://docs.opensea.io/docs/seaport-interface
+  - title: Seaport 的订单模型
+    url: https://docs.opensea.io/docs/seaport-models
+  - title: Seaport 的事件与错误
+    url: https://docs.opensea.io/docs/seaport-events-and-errors
+  - title: Seaport 1.6 发布版本
+    url: https://github.com/ProjectOpenSea/seaport/releases/tag/1.6
+---
+
+## 题目
+
+市场卖家挂出一份允许部分成交的静态 Seaport 订单，一次出售 6 件同 ID 的 ERC-1155 道具。链上 `getOrderStatus` 返回 `totalFilled = 1`、`totalSize = 3`。页面把它当成「卖掉 1 件、总共 3 件」。另一个用户刚刚成交后，下单确认页仍按旧的剩余量显示。你会如何计算剩余数量，并确认用户最终买到了几件？
+
+## 考察目标
+
+- 解释链上成交比例和原始订单数量的关系。
+- 能核对签名订单、订单状态、余额和授权条件。
+- 处理并发成交、部分支付整除限制和实际执行结果。
+
+## 30 秒回答
+
+`totalFilled / totalSize` 表示已成交比例。题设中的已售数量是 6 的三分之一，也就是 2 件，还剩 4 件。若订单允许部分成交，按原订单总量求本次成交分数，并校验每条提供项和支付项在缩放后都有整数原始单位。提交前刷新状态与有效性，模拟实际交易；成功后用对应的 `OrderFulfilled` 和资金转移核对实际数量与费用。
+
+## 深入回答
+
+### 把分数映射回签名订单
+
+先核对链、Seaport 部署、订单哈希和签名订单参数，确认是否允许部分成交。题设是固定数量的同质道具订单，可用 `已成交数量 = 原始数量 × totalFilled / totalSize`。`totalSize` 为零时没有可除的成交分数，应结合取消等状态检查。对于多种资产或每条支付项，逐项按分数计算，不能把一个百分比的浮点近似写回订单参数。
+
+### 每条金额都要满足成交条件
+
+同一个成交分数会应用于各条 offer 和 consideration。用户买一件时请求原订单的六分之一。对题设的静态订单，如果某项原始金额是 5 个最小单位，乘六分之一后有余数，即使 NFT 本身能整除，报价也无法按这个分数成交。前端应约束可选数量，或说明该订单在这个数量上不能执行。带变价的订单还需按实际合约的时间与取整规则计算。
+
+### 让提交前与提交后的读数各有所据
+
+提交前检查订单有效期、取消标记、签名时的卖家 counter 是否仍有效，以及卖家的资产余额和授权等条件。`isValidated` 无法代替这些检查。根据最新状态模拟实际结算参数。若竞争成交发生在模拟后，链上实际成交量可能低于请求量，或调用失败。页面应在确认时说明该路径的执行语义，有严格数量要求时需要能在链上约束数量的交易路径。执行后匹配正确合约的 `OrderFulfilled` 和订单哈希，并从事件及相关资金转移读取实际数量，刷新剩余量。RPC 异常和重组时以重新核实后的链上状态收敛。
+
+## 常见错误
+
+- 把 `totalFilled` 和 `totalSize` 当作道具件数。
+- 只检查 NFT 数量可整除，四舍五入某项版税或手续费来凑支付。
+- 只读市场 API 的旧库存，或仅凭 `isValidated` 判断可以成交。
+- 按用户原先选择的数量记账，漏查实际执行的成交与支付。
+
+## 面试官追问
+
+1. 订单剩余 4 件，为什么买 1 件仍可能因为一条支付项回滚？
+2. 两个买家都选择买完剩余量。后提交的人怎样确认实际买到多少？
+3. 签名订单没有逐笔取消，卖家 counter 更新后应怎样展示？
+
+## 评分标准
+
+### 初级回答
+
+- 能从成交分数算出题设中的已售和剩余件数。
+
+### 中级回答
+
+- 能说明订单类型、逐项整除和签名订单有效性各自的检查。
+- 能根据实际交易回执和订单事件刷新成交与库存。
+
+### 高级回答
+
+- 能覆盖并发成交、变价读数时点与严格数量约束，说明各自适合的交易路径。
+- 能用链上状态和事件恢复真实成交，处理取消、替换和重组。
+
+## 参考资料
+
+- [Seaport 合约接口与订单状态](https://docs.opensea.io/docs/seaport-interface)
+- [Seaport 的订单模型](https://docs.opensea.io/docs/seaport-models)
+- [Seaport 的事件与错误](https://docs.opensea.io/docs/seaport-events-and-errors)
+- [Seaport 1.6 发布版本](https://github.com/ProjectOpenSea/seaport/releases/tag/1.6)

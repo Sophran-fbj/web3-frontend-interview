@@ -1,0 +1,70 @@
+---
+id: dex-exact-input-vs-exact-output
+slug: dex-exact-input-vs-exact-output
+title: "DEX 的「支付固定数量」与「收到固定数量」有什么区别？"
+summary: "区分 exact input 和 exact output 的固定值与成交保护参数。"
+status: review
+difficulty: beginner
+category: business-scenario
+questionType: comparison
+ecosystems: [evm]
+tags: [dex, uniswap-v3, exact-input, exact-output, slippage]
+stacks:
+  uniswap: "v3 SwapRouter 单跳兑换"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分 exact input 和 exact output 的固定值与成交保护参数。"
+references:
+  - title: "Uniswap v3 单跳的精确输入与精确输出"
+    url: https://developers.uniswap.org/docs/protocols/v3/guides/swapping/single-hop-swapping
+---
+
+## 题目
+
+兑换表单可以让用户输入「用 100 枚 A 买 B」，也可以输入「一定买到 100 枚 B」。以 Uniswap v3 单跳为例，这两种表单各固定什么？确认页又该显示哪个保护值？
+
+## 考察目标
+
+- 区分输入固定与输出固定的两种兑换。
+- 能在确认页正确说明最少收到和最多支付。
+
+## 30 秒回答
+
+精确输入固定 `amountIn`，用 `amountOutMinimum` 保护最少收到多少。精确输出固定 `amountOut`，用 `amountInMaximum` 限制最多支付多少。
+
+## 深入回答
+
+精确输入时，用户填写支付数量，输出随报价变化。精确输出时，用户填写收到的数量，所需支付额会变化。确认界面应对照所选模式显示这组参数，并把两种代币按各自的小数位转成合约需要的整数。
+
+报价变化时，更新可变的一侧并复核保护值。对希望购买固定数量的用户，提交参数超过其最大支付值时不应悄悄改为精确输入模式。确认后从实际成交数据更新数量。
+
+## 常见错误
+
+- 把 `amountOutMinimum` 显示成精确输出模式的输入限制。
+- 把报价估算当成最终成交数量。
+
+## 面试官追问
+
+1. 用户指定收到 100 B，确认页上还应说明哪项金额？
+2. 换了输入代币后，哪些金额参数必须重新计算？
+
+## 评分标准
+
+### 初级回答
+
+- 能区分两种模式各自的固定数量。
+
+### 中级回答
+
+- 能配对最少输出和最大输入限制，并正确标注。
+
+### 高级回答
+
+- 能处理报价变化、单位与提交前确认的一致性。
+
+## 参考资料
+
+- [Uniswap v3 单跳的精确输入与精确输出](https://developers.uniswap.org/docs/protocols/v3/guides/swapping/single-hop-swapping)

@@ -1,0 +1,93 @@
+---
+id: cctp-v2-usdc-transfer-recovery
+slug: cctp-v2-usdc-transfer-recovery
+title: CCTP V2 的 USDC 已销毁，页面怎样恢复未到账的转账？
+summary: 根据源链交易、Circle 证明和目标链铸造恢复进度，处理 Fast Transfer 证明过期及重复提交。
+status: review
+difficulty: advanced
+category: business-scenario
+questionType: system-design
+ecosystems: [evm]
+tags: [cctp-v2, usdc, bridge, attestation, mint]
+stacks:
+  circle: CCTP V2 EVM / Iris Messages API v2
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增 USDC 销毁、取得证明、目标链提交和过期恢复场景。
+references:
+  - title: Circle CCTP V2 技术指南
+    url: https://developers.circle.com/cctp/references/technical-guide
+  - title: Circle V2 消息及证明查询 API
+    url: https://developers.circle.com/api-reference/cctp/all/get-messages-v2
+  - title: Circle V2 重新证明 API
+    url: https://developers.circle.com/api-reference/cctp/all/reattest-message
+  - title: Circle MessageTransmitterV2 目标链校验与执行
+    url: https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/MessageTransmitterV2.sol
+---
+
+## 题目
+
+用户通过 CCTP V2 在两条 EVM 链之间转移 USDC，源链销毁已经确认。用户刷新页面后，Circle 查询接口返回证明已准备好，但目标链钱包仍没有收到钱。另一笔 Fast Transfer 卡在证明过期。请设计恢复流程，说明什么情况下需要重新提交目标链交易，怎样避免提示用户再次销毁同一笔资金。
+
+## 考察目标
+
+- 能定位源链销毁、Iris 签名与目标链铸造三个阶段。
+- 能根据 CCTP 域和消息 nonce 识别正确记录。
+- 能处理过期证明、目标链已被其他方提交及 RPC 异常。
+
+## 30 秒回答
+
+从源链销毁回执恢复交易哈希与转账参数，用配置的 CCTP 源域查询 Iris 消息。证明准备好后，核对消息所指的目标域、接收方和金额。通过 `MessageTransmitterV2.receiveMessage` 在目标链提交消息及对应证明。先查询消息 nonce 是否已经消费，再核对真实执行回执与 USDC 铸造。若 Fast Transfer 证明过期且源销毁仍在链上，应为原消息请求重新证明。
+
+## 深入回答
+
+### 按两条链和消息恢复
+
+保存环境、源链、CCTP 源域、源交易哈希、目标域和收款信息。CCTP 的域号使用 Circle 的映射，不能直接传钱包 `chainId`。`GET /v2/messages/{sourceDomainId}` 可按 `transactionHash` 查找到同笔交易的多条消息，需比对版本、目标域与消息体的销毁资产、数量及 `mintRecipient`。区分消息头的接收合约与最终收款人。用 V2 消息中的 nonce 识别待执行记录，分别保存源链和目标链的交易哈希。
+
+### 证明可用和资金已到是两种状态
+
+Iris 在源链达到规定的确认条件后签署消息，Standard 和 Fast 的确认级别有差别。检查是否已有目标链提交交易，结合 `usedNonces` 或对应接收记录核对消息是否已经处理。若 `destinationCaller` 配置了地址，只有符合条件的提交者可调用。铸造后要对齐消息 nonce、收款地址和资产转移，并按适用费用核对实际到账量。源链收据成功或 Iris 返回 `complete` 时，页面仍可能需要等待目标链提交。
+
+### 恢复失败，复用原转账记录
+
+Iris 限流或超时可退避重试。若源链销毁所在块重组，应先确认原销毁仍在规范链。对已过期但源销毁仍有效的 Fast Transfer，使用 V2 对应消息 nonce 发起 re-attest，再取得新的消息和证明后提交。判断 `expirationBlock` 时使用目标部署规定的区块口径，部分 Arbitrum 技术栈目的链采用父链高度。钱包拒签、广播结果未知或交易替换后先查目标链是否已有有效执行，避免重复提交。保留原销毁记录，方便用户刷新后继续恢复。
+
+## 常见错误
+
+- 将源链 ID 直接作为 CCTP 源域调用 Iris。
+- 单笔交易含多条消息时总取第一条。
+- Iris 返回证明就显示已到账，忽略目标链执行和接收地址。
+- 提示用户通过再次销毁来更新过期证明。
+
+## 面试官追问
+
+1. 接口已返回证明，转发服务也报成功，为什么仍要核对目标链回执？
+2. 如果同一笔源链交易有两条金额相同但接收人不同的消息，怎样准确恢复？
+3. Fast Transfer 证明更新后，怎样确定应提交哪组消息与证明？
+
+## 评分标准
+
+### 初级回答
+
+- 能说清销毁、证明与目标链执行，知道证明就绪时可能仍未到账。
+
+### 中级回答
+
+- 能通过源域、源交易和消息内容查到正确证明，并检查目标链是否已经处理。
+- 能处理 RPC、限流、拒签和提交结果未知。
+
+### 高级回答
+
+- 能区分消息 nonce、区块过期口径、签名与目标链权限。
+- 能在多条消息、重新证明、转发并发和重组时复用原转账记录并准确对账。
+
+## 参考资料
+
+- [Circle CCTP V2 技术指南](https://developers.circle.com/cctp/references/technical-guide)
+- [Circle V2 消息及证明查询 API](https://developers.circle.com/api-reference/cctp/all/get-messages-v2)
+- [Circle V2 重新证明 API](https://developers.circle.com/api-reference/cctp/all/reattest-message)
+- [Circle MessageTransmitterV2 目标链校验与执行](https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/MessageTransmitterV2.sol)

@@ -1,0 +1,70 @@
+---
+id: native-usdc-vs-bridged-usdc
+slug: native-usdc-vs-bridged-usdc
+title: "同一条链上有 USDC 和 USDC.e，为什么充值页要分开？"
+summary: "以 Arbitrum 为例，按链和合约地址标识原生 USDC 与桥接版本。"
+status: review
+difficulty: beginner
+category: business-scenario
+questionType: comparison
+ecosystems: [evm]
+tags: [usdc, bridged-assets, arbitrum, deposit]
+stacks:
+  circle: "Arbitrum 原生 USDC 和桥接 USDC.e 示例"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "以 Arbitrum 为例，按链和合约地址标识原生 USDC 与桥接版本。"
+references:
+  - title: "Circle 发布 Arbitrum 原生 USDC 的说明"
+    url: https://www.circle.com/blog/usdc-on-arbitrum-now-available
+---
+
+## 题目
+
+Arbitrum 上的充值页面支持一种 USDC，但用户钱包里有 USDC 和 USDC.e。程序只按包含「USDC」过滤资产。为什么不能用这个条件决定哪种资产可以充值？
+
+## 考察目标
+
+- 理解相似资产名与实际代币合约的差异。
+- 能为充值入口设计有明确依据的资产校验。
+
+## 30 秒回答
+
+在题设链上，Circle 发行的原生 USDC 与桥接 USDC.e 有不同的合约地址。充值是否支持应按平台配置的链和代币地址判定，界面同时显示网络、资产名称和可核对的合约地址。
+
+## 深入回答
+
+`symbol` 是显示信息。页面应在用户选择网络时读取该网络的支持资产清单，并用代币合约地址与钱包资产匹配。用户持有桥接版本时，给出准确的余额和该入口的支持状态。
+
+充值到账应从实际交易标识中核对网络、接收人和代币合约。遇到配置或读数无法确认时先停止自动认定。保证客服排查也能用同一组链和合约标识。
+
+## 常见错误
+
+- 用代币名称前缀决定是否可以充值。
+- 只按显示金额找到一条入账记录。
+
+## 面试官追问
+
+1. 用户钱包中两种资产各有 10 枚，充值页如何标出支持的那种？
+2. 另一个网络也显示 USDC，哪些信息要重新核对？
+
+## 评分标准
+
+### 初级回答
+
+- 知道两种资产要核对合约地址。
+
+### 中级回答
+
+- 能根据链和资产清单决定充值兼容性。
+
+### 高级回答
+
+- 能从链上转移记录追溯所用资产与到账。
+
+## 参考资料
+
+- [Circle 发布 Arbitrum 原生 USDC 的说明](https://www.circle.com/blog/usdc-on-arbitrum-now-available)

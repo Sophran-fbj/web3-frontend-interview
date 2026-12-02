@@ -1,0 +1,74 @@
+---
+id: eip712-primary-type-selection
+slug: eip712-primary-type-selection
+title: "EIP-712 的 primaryType 为什么不能随便填？"
+summary: "明确结构化签名的根类型，区分域、类型声明和实际消息。"
+status: review
+difficulty: beginner
+category: signing
+questionType: code-review
+ecosystems: [evm]
+tags: [eip-712, typed-data, primary-type]
+stacks:
+  eip-712: "final"
+  viem: "2.x signTypedData"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "明确结构化签名的根类型，区分域、类型声明和实际消息。"
+references:
+  - title: "EIP-712 结构化类型与消息定义"
+    url: https://eips.ethereum.org/EIPS/eip-712
+  - title: "viem signTypedData 参数"
+    url: https://viem.sh/docs/actions/wallet/signTypedData
+---
+
+## 题目
+
+一个页面从模板复制了一份 EIP-712 请求。`types` 声明了 `Order` 和 `Asset`，`message` 是完整订单，`primaryType` 却写成了 `Asset`。指出问题并说明该怎么核对。
+
+## 考察目标
+
+- 知道根结构要与实际消息匹配。
+- 理解嵌套类型由根类型引用。
+
+## 30 秒回答
+
+`primaryType` 选择待签的根结构。订单中引用了 `Asset` 时，`Asset` 属于嵌套类型，根通常应是协议定义的 `Order`。根类型选错，编码可能失败，或得到合约不接受的消息哈希。
+
+## 深入回答
+
+先以验签合约或协议提供的类型定义为准。`types` 声明字段名、类型和顺序，`message` 提供值，`primaryType` 指明从哪个结构开始编码。修改声明会改变参与哈希的类型。
+
+签名域描述链与验证合约等上下文。域正确也不足以修复根结构错误。确认钱包展示的核心字段与本次业务相符，编码失败时回到原始请求参数检查，不应自动改签任意文本。
+
+## 常见错误
+
+- 选择结构中最先出现的类型作为根。
+- 用 UI 字段翻译修改实际签名结构。
+
+## 面试官追问
+
+1. 只有一个 `Order` 嵌套 `Asset` 时，是否还要声明 `Asset`？
+2. 显示顺序和实际类型字段顺序分别在哪里定义？
+
+## 评分标准
+
+### 初级回答
+
+- 知道 `primaryType` 应匹配消息根结构。
+
+### 中级回答
+
+- 能分别说明 `domain`、`types` 和 `message` 的职责。
+
+### 高级回答
+
+- 能按协议定义追踪嵌套字段并定位验签不一致。
+
+## 参考资料
+
+- [EIP-712 结构化类型与消息定义](https://eips.ethereum.org/EIPS/eip-712)
+- [viem signTypedData 参数](https://viem.sh/docs/actions/wallet/signTypedData)

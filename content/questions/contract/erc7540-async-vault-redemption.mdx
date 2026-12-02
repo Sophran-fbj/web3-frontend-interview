@@ -1,0 +1,90 @@
+---
+id: erc7540-async-vault-redemption
+slug: erc7540-async-vault-redemption
+title: ERC-7540 金库的赎回申请成功后，为什么还要领一次？
+summary: 设计异步赎回的申请、等待、可领取和到账流程，处理份额、资产和控制人权限。
+status: review
+difficulty: advanced
+category: contract
+questionType: scenario
+ecosystems: [evm]
+tags: [erc-7540, erc-4626, vault, async-redemption]
+stacks:
+  erc-7540: final
+  erc-4626: final
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: 新增异步赎回分段状态、部分领取与请求归并场景。
+references:
+  - title: ERC-7540 异步代币化金库
+    url: https://eips.ethereum.org/EIPS/eip-7540
+  - title: ERC-4626 代币化金库
+    url: https://eips.ethereum.org/EIPS/eip-4626
+---
+
+## 题目
+
+你的金库页面原先在用户点「赎回」时调用 `previewRedeem`，然后发送 `redeem`。新增一个 ERC-7540 金库后，预览直接回滚。用户改用 `requestRedeem` 并确认交易后，份额减少，但钱包里没有收到基础资产。部分请求还会分批变成可领取。页面应怎样适配？
+
+## 考察目标
+
+- 识别同步与异步赎回路径，正确理解 `previewRedeem` 回滚。
+- 区分 `owner`、`controller`、`receiver` 和各自权限。
+- 用链上数据恢复分批可领取、部分领取及最终到账状态。
+
+## 30 秒回答
+
+先判断金库的赎回方向是否异步，异步时 `previewRedeem` 和 `previewWithdraw` 按规范回滚。`requestRedeem` 使份额离开 `owner` 的控制，资金仍待结算。用 `requestId` 和 `controller` 读取待处理和可领取的份额。可领取后由 `controller` 或获批操作员另行调用 `redeem` 或 `withdraw`，把基础资产发给 `receiver`。以领取回执和对应转移核对到账。
+
+## 深入回答
+
+### 分别识别存入与赎回能力
+
+ERC-7540 允许只做异步存入、只做异步赎回或两边都异步。对已配置的金库，可用 ERC-165 检查异步赎回接口 `0x620ee8e4`，并结合部署 ABI 和链配置决定入口。查询失败时显示能力暂不可核实。异步赎回时同步预览函数按规范回滚，使用 `convertToAssets` 得到的当前折算值只能作为参考，实际领取的汇率和收益依金库规则及结算时点而定。
+
+### 按同一请求状态更新页面
+
+发送 `requestRedeem(shares, controller, owner)` 前说明份额来源和申请控制人。交易确认后，从目标金库的 `RedeemRequest` 日志取得 `requestId`，按链、金库、`controller` 和 `requestId` 查询 `pendingRedeemRequest` 与 `claimableRedeemRequest`。这两个查询返回份额数量。`requestId = 0` 时同一控制人的请求聚合，不能给每条交易分配一个链上可领取余额；非零 ID 也可由多条申请共享。规范未要求请求进入可领取状态时发出通用事件，页面可定时或在重新进入时读取状态。
+
+### 领取与到账单独核对
+
+`redeem` 传入份额，`withdraw` 传入基础资产金额。发起领取前确认 `controller` 或操作员权限、当前可领取数量和 `receiver`。标准的 `redeem` 与 `withdraw` 参数没有请求 ID，金库如何在多个批次之间分配领取由具体实现决定；要提供「领取指定批次」，需核实该金库是否有对应接口。两个状态读数都为零时，可用已有申请日志和领取记录区分「未申请」与「已领完」。取消请求与预计结算时间需以金库自身能力为准。
+
+用户拒绝领取签名时，可领取余额继续从链上读取。领取交易失败、被替换或链重组时，重新读取当前状态及实际回执，再恢复领取入口，避免按本地预计金额扣掉全部份额。
+
+## 常见错误
+
+- 把异步方向的 `previewRedeem` 回滚当成 RPC 故障，自动重试到超时。
+- 把 `claimableRedeemRequest` 返回的份额当成基础资产金额。
+- 认为一次申请一定有独立 ID，或默认按申请先后顺序领取。
+- 申请交易成功即显示资产到账，或把本地倒计时当作可领取条件。
+
+## 面试官追问
+
+1. 两笔申请都返回 `requestId = 0`，客服要看每笔发起历史，页面怎么展示？
+2. 用户申请 100 份，40 份已可领取，领了其中 20 份。页面需要刷新哪些数据？
+3. 用户在浏览器刷新前换了签名账户，哪些请求还能查看，哪些可以继续领取？
+
+## 评分标准
+
+### 初级回答
+
+- 能说清申请和领取是两个动作，并知道异步预览回滚符合规范。
+
+### 中级回答
+
+- 能从日志定位请求，区分待处理份额、可领取份额和基础资产。
+- 能说明控制人、资产所有者与收款地址各自的作用。
+
+### 高级回答
+
+- 能处理共享请求 ID、部分领取、批次选择限制和账户切换。
+- 能用链上状态与回执对账，覆盖交易替换、重组和无通用取消接口时的恢复路径。
+
+## 参考资料
+
+- [ERC-7540 异步代币化金库](https://eips.ethereum.org/EIPS/eip-7540)
+- [ERC-4626 代币化金库](https://eips.ethereum.org/EIPS/eip-4626)

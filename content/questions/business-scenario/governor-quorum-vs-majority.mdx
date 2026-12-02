@@ -1,0 +1,73 @@
+---
+id: governor-quorum-vs-majority
+slug: governor-quorum-vs-majority
+title: "治理投票赞成票较多，为什么提案仍没通过？"
+summary: "区分最低参与权重和赞成票超过反对票这两个判定。"
+status: review
+difficulty: beginner
+category: business-scenario
+questionType: comparison
+ecosystems: [evm]
+tags: [governance, quorum, vote, openzeppelin]
+stacks:
+  openzeppelin: "Contracts 5.4 GovernorCountingSimple"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "区分最低参与权重和赞成票超过反对票这两个判定。"
+references:
+  - title: "OpenZeppelin Governor 计票与 quorum 接口"
+    url: https://docs.openzeppelin.com/contracts/5.x/api/governance
+  - title: "GovernorCountingSimple v5.4.0 源码"
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/governance/extensions/GovernorCountingSimple.sol
+---
+
+## 题目
+
+一个治理页面看到 30 赞成、10 反对、5 弃权就显示「已通过」。实际提案已截止，合约未通过。假设使用 OpenZeppelin `GovernorCountingSimple`，该提案的 quorum 是 40。页面误判在哪里？
+
+## 考察目标
+
+- 分开计算参与门槛与表决结果。
+- 能解释弃权票在该实现里的作用。
+
+## 30 秒回答
+
+这个实现用赞成加弃权判断 quorum，所以本题只有 35，未达到 40。30 票赞成虽然多于 10 票反对，提案仍未同时满足两项条件。
+
+## 深入回答
+
+对题设实现，`forVotes + abstainVotes` 与 quorum 比较，`forVotes > againstVotes` 判断表决成功。治理 UI 可以分别显示参与门槛进度和赞成、反对、弃权权重。
+
+实际展示以 Governor 返回的状态为准。未截止时可展示「当前达到」或「当前未达到」及截止条件。接入其他计票模块时，应查看合约支持的计票字段及 quorum 规则。
+
+## 常见错误
+
+- 把反对票计入题设模块的 quorum。
+- 投票仍在进行就依据当前比例宣布最终通过。
+
+## 面试官追问
+
+1. 再增加 5 票弃权，题设中的两个判定变成什么？
+2. 页面接入另一套 Governor 时，从哪里核对计票规则？
+
+## 评分标准
+
+### 初级回答
+
+- 能计算题设中 35 小于 40。
+
+### 中级回答
+
+- 能解释参与门槛与赞成超过反对各自的口径。
+
+### 高级回答
+
+- 能结合合约状态与具体计票模块准确反馈。
+
+## 参考资料
+
+- [OpenZeppelin Governor 计票与 quorum 接口](https://docs.openzeppelin.com/contracts/5.x/api/governance)
+- [GovernorCountingSimple v5.4.0 源码](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.4.0/contracts/governance/extensions/GovernorCountingSimple.sol)

@@ -1,0 +1,70 @@
+---
+id: erc2098-compact-signature-length
+slug: erc2098-compact-signature-length
+title: "钱包返回 64 字节签名，为什么不能直接判无效？"
+summary: "识别 ERC-2098 紧凑签名，并交给支持相应编码的验证入口。"
+status: review
+difficulty: beginner
+category: signing
+questionType: concept
+ecosystems: [evm]
+tags: [erc-2098, ecdsa, signature]
+stacks:
+  erc-2098: "final"
+sourceTypes: [official-docs]
+updatedAt: 2026-12-02
+reviewers: []
+changeLog:
+  - date: 2026-12-02
+    summary: "识别 ERC-2098 紧凑签名，并交给支持相应编码的验证入口。"
+references:
+  - title: "ERC-2098 紧凑签名表示"
+    url: https://eips.ethereum.org/EIPS/eip-2098
+---
+
+## 题目
+
+一个外部账户验签页面只接受 65 字节的 ECDSA 签名。有个钱包接入后返回 64 字节，负责人据此认定签名损坏。你会先核对什么？
+
+## 考察目标
+
+- 区分 ECDSA 签名内容与序列化格式。
+- 理解长度检查和真实性验证各自的作用。
+
+## 30 秒回答
+
+常见以太坊 ECDSA 签名包含 `r`、`s` 和恢复标识。ERC-2098 将奇偶位存入 `s` 的最高位，和 `r` 一起占 64 字节。应先核对签名生产方和验证接口支持的格式，再按对应方式验证消息和签名者。
+
+## 深入回答
+
+识别长度时先按十六进制解码，`0x` 是标记。两位十六进制表示一个字节。ERC-2098 紧凑表示由 `r` 和 `yParityAndS` 构成，依赖规范化的 `s` 最高位原本为零。
+
+紧凑格式与常规格式可以表示同一份签名。若验证端只支持常规格式，用经过验证的库解包，并按验证端需要的 `v` 或 `yParity` 表示传参。真正验签还要使用正确的消息哈希并比较预期账户。长度正确只通过了格式预检。
+
+## 常见错误
+
+- 按十六进制字符串的字符数直接判断字节数。
+- 把每个 64 字节输入直接当成有效签名。
+
+## 面试官追问
+
+1. 为什么 ERC-2098 可以用 `s` 的最高位存奇偶信息？
+2. 转换编码后验签仍失败，下一步会核对什么？
+
+## 评分标准
+
+### 初级回答
+
+- 知道 64 字节可能是有效的紧凑编码。
+
+### 中级回答
+
+- 能区分字节长度、编码识别和对消息的验签。
+
+### 高级回答
+
+- 能给出明确的格式兼容入口，保留对消息哈希与签名者的校验。
+
+## 参考资料
+
+- [ERC-2098 紧凑签名表示](https://eips.ethereum.org/EIPS/eip-2098)
